@@ -15,6 +15,29 @@
 
 Правило: код закрытых и платных продуктов не копируем. Каждое заимствование открытого кода записывается в эту таблицу.
 
+Срез 1: код из открытых проектов не копировался. По образцам (mcp-1c и собственный проект заказчика INTRADE KZ)
+сверялся только формат файлов XML-выгрузки расширения: состав тегов и порядок свойств.
+
+## Зависимости прокси (Python)
+
+Устанавливаются из PyPI, в репозиторий не копируются. Версии на 25.12.2026, все лицензии разрешают коммерческое использование.
+
+| Пакет | Версия | Лицензия |
+|---|---|---|
+| mcp, mcp-types (официальный MCP SDK) | 2.4.1 | MIT |
+| jsonschema, jsonschema-specifications, referencing, rpds-py, attrs | 4.26.0 и др. | MIT |
+| httpx2, httpcore2 | 2.18.2 | BSD-3-Clause |
+| pydantic, pydantic_core, annotated-types, typing-inspection | 2.14.4 и др. | MIT |
+| starlette, uvicorn, sse-starlette, click, idna, pycparser | 1.11.2, 0.58.0 и др. | BSD-3-Clause |
+| anyio, h11, PyJWT, truststore | 4.16.0 и др. | MIT |
+| cryptography | 51.0.1 | Apache-2.0 OR BSD-3-Clause |
+| opentelemetry-api, python-multipart | 1.46.2, 0.0.37 | Apache-2.0 |
+| cffi | 2.1.1 | MIT-0 |
+| pywin32 | 312 | PSF |
+| typing_extensions | 4.16.0 | PSF-2.0 |
+
+Только для тестов: pytest, pytest-asyncio.
+
 ## Лицензирование 1С
 
 - Технически вызов HTTP-сервиса клиентскую лицензию не занимает; в клиент-серверном варианте нужна серверная лицензия.

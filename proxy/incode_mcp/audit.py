@@ -1,0 +1,59 @@
+"""Журнал вызовов на стороне прокси: кто, когда, какой клиент и модель, инструмент, параметры, итог.
+
+Формат: по одной строке JSON на вызов. Секреты в журнал не попадают: пишутся только
+аргументы инструмента (обрезанные) и сведения о вызывающем.
+Журнал с просмотром из 1С появится в срезе 5.
+"""
+from __future__ import annotations
+
+import json
+import threading
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+MAX_PARAMS_CHARS = 2000
+
+
+class AuditLog:
+    def __init__(self, path: str | None) -> None:
+        self._path = Path(path) if path else None
+        self._lock = threading.Lock()
+        if self._path is not None:
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+
+    def write(
+        self,
+        *,
+        entry: str,
+        client: str,
+        client_version: str,
+        model: str,
+        user: str,
+        tool: str,
+        arguments: dict[str, Any],
+        rows: int | None,
+        duration_ms: int,
+        error: str | None,
+    ) -> dict[str, Any]:
+        params = json.dumps(arguments, ensure_ascii=False, default=str)
+        if len(params) > MAX_PARAMS_CHARS:
+            params = params[:MAX_PARAMS_CHARS] + "...(обрезано)"
+        record = {
+            "ts": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+            "entry": entry,
+            "client": client,
+            "client_version": client_version,
+            "model": model,
+            "user": user,
+            "tool": tool,
+            "params": params,
+            "rows": rows,
+            "duration_ms": duration_ms,
+            "error": error,
+        }
+        if self._path is not None:
+            line = json.dumps(record, ensure_ascii=False)
+            with self._lock, self._path.open("a", encoding="utf-8") as stream:
+                stream.write(line + "\n")
+        return record

@@ -1,0 +1,112 @@
+"""Тестовые пользователи 1С для стенда разработки.
+
+ВНИМАНИЕ. Скрипт МЕНЯЕТ список пользователей информационной базы.
+Запускать только на тестовой базе и только с разрешения владельца.
+
+    python tools/stand_users.py create <сервер> <база> <администратор>
+    python tools/stand_users.py delete <сервер> <база> <администратор>
+
+create:
+    imcp_test    с паролем и ролью imcp_ИспользованиеСервиса (положительные тесты)
+    imcp_norole  с паролем, без ролей (тест «нет прав: нет данных»)
+  Пароли создаются случайными и записываются только в файл .env.stand в корне
+  репозитория (в git не попадает). На экран пароли не выводятся.
+delete:
+    удаляет обоих пользователей (откат).
+
+Пароль администратора берётся из переменной окружения ONEC_PWD (по умолчанию пустой).
+Данные базы (справочники, документы) скрипт не читает и не меняет.
+"""
+import os
+import secrets
+import sys
+from pathlib import Path
+
+import pythoncom
+import win32com.client
+
+SERVICE_ROLE = "imcp_ИспользованиеСервиса"
+TEST_USER = "imcp_test"
+NOROLE_USER = "imcp_norole"
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env.stand"
+
+
+def call(obj, name, *args):
+    obj._FlagAsMethod(name)
+    return getattr(obj, name)(*args)
+
+
+def new_password() -> str:
+    return "Imcp-" + secrets.token_urlsafe(24) + "-9z"
+
+
+def upsert(conn, name: str, password: str, roles: list[str]) -> str:
+    users = conn.InfoBaseUsers
+    user = call(users, "FindByName", name)
+    action = "обновлён"
+    if user is None:
+        user = call(users, "CreateUser")
+        action = "создан"
+    user.Name = name
+    user.FullName = "Incode MCP: тестовый пользователь стенда"
+    user.StandardAuthentication = True
+    user.OSAuthentication = False
+    user.ShowInList = False
+    user.Password = password
+    call(user.Roles, "Clear")
+    for role_name in roles:
+        role = call(conn.Metadata.Roles, "Find", role_name)
+        if role is None:
+            raise SystemExit(f"В базе нет роли {role_name}: сначала установите расширение IncodeMCP")
+        call(user.Roles, "Add", role)
+    call(user, "Write")
+    return action
+
+
+def delete(conn, name: str) -> str:
+    user = call(conn.InfoBaseUsers, "FindByName", name)
+    if user is None:
+        return "не найден"
+    call(user, "Delete")
+    return "удалён"
+
+
+def main() -> int:
+    if len(sys.argv) != 5 or sys.argv[1] not in ("create", "delete"):
+        print(__doc__)
+        return 2
+    action, srv, ref, admin = sys.argv[1:5]
+    sys.stdout.reconfigure(encoding="utf-8")
+
+    pythoncom.CoInitialize()
+    connector = win32com.client.Dispatch("V83.COMConnector")
+    admin_password = os.environ.get("ONEC_PWD", "")
+    conn = call(connector, "Connect", f'Srvr="{srv}";Ref="{ref}";Usr="{admin}";Pwd="{admin_password}";')
+    try:
+        if action == "create":
+            test_password, norole_password = new_password(), new_password()
+            print(TEST_USER, upsert(conn, TEST_USER, test_password, [SERVICE_ROLE]))
+            print(NOROLE_USER, upsert(conn, NOROLE_USER, norole_password, []))
+            ENV_FILE.write_text(
+                "# Создано tools/stand_users.py. Только для стенда разработки. В git не добавлять.\n"
+                f"IMCP_IT_USER={TEST_USER}\n"
+                f"IMCP_IT_PASSWORD={test_password}\n"
+                f"IMCP_IT_NOROLE_USER={NOROLE_USER}\n"
+                f"IMCP_IT_NOROLE_PASSWORD={norole_password}\n",
+                encoding="utf-8",
+            )
+            print(f"Пароли записаны в {ENV_FILE.name} (на экран не выводятся)")
+        else:
+            print(TEST_USER, delete(conn, TEST_USER))
+            print(NOROLE_USER, delete(conn, NOROLE_USER))
+            if ENV_FILE.exists():
+                ENV_FILE.unlink()
+                print(f"{ENV_FILE.name} удалён")
+    finally:
+        del conn, connector
+        pythoncom.CoUninitialize()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

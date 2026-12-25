@@ -1,0 +1,105 @@
+"""Клиент внутреннего REST расширения 1С (HTTP-сервис imcp_API).
+
+Правила:
+- перенаправления не выполняются, системные прокси не используются;
+- размер ответа ограничен;
+- в текстах ошибок нет имён, паролей и адресов.
+"""
+from __future__ import annotations
+
+import base64
+import json
+from typing import Any
+
+import httpx2
+
+from .config import Settings
+
+
+class OnecError(Exception):
+    """Отказ или сбой на стороне 1С. Текст безопасно показывать модели и пользователю."""
+
+    def __init__(self, code: str, message: str, status: int | None = None) -> None:
+        super().__init__(f"{code}: {message}")
+        self.code = code
+        self.message = message
+        self.status = status
+
+
+def basic_auth_header(user: str, password: str) -> str:
+    """Заголовок Basic в UTF-8: так его ждёт 1С, в том числе для имён на кириллице."""
+    raw = f"{user}:{password}".encode("utf-8")
+    return "Basic " + base64.b64encode(raw).decode("ascii")
+
+
+class OnecClient:
+    def __init__(self, settings: Settings, transport: httpx2.AsyncBaseTransport | None = None) -> None:
+        self._max_bytes = settings.max_response_bytes
+        self._client = httpx2.AsyncClient(
+            base_url=settings.onec_url + "/",
+            headers={
+                "Authorization": basic_auth_header(settings.onec_user, settings.onec_password),
+                "Accept": "application/json",
+            },
+            verify=settings.onec_ca_file or True,
+            timeout=settings.onec_timeout,
+            follow_redirects=False,
+            trust_env=False,
+            transport=transport,
+        )
+
+    async def aclose(self) -> None:
+        await self._client.aclose()
+
+    async def ping(self) -> dict[str, Any]:
+        return await self._request("GET", "v1/ping", None)
+
+    async def call(self, tool: str, arguments: dict[str, Any], meta: dict[str, Any] | None = None) -> dict[str, Any]:
+        return await self._request("POST", f"v1/tool/{tool}", {"arguments": arguments, "meta": meta or {}})
+
+    async def _request(self, method: str, path: str, body: dict[str, Any] | None) -> dict[str, Any]:
+        try:
+            async with self._client.stream(method, path, json=body) as response:
+                chunks: list[bytes] = []
+                size = 0
+                async for chunk in response.aiter_bytes():
+                    size += len(chunk)
+                    if size > self._max_bytes:
+                        raise OnecError("response_too_large", "Ответ 1С превышает допустимый размер.", response.status_code)
+                    chunks.append(chunk)
+                status = response.status_code
+        except httpx2.TimeoutException:
+            raise OnecError("timeout", "1С не ответила за отведённое время.") from None
+        except httpx2.HTTPError:
+            raise OnecError("unavailable", "Нет связи с HTTP-сервисом 1С.") from None
+        return _parse(status, b"".join(chunks))
+
+
+def _parse(status: int, raw: bytes) -> dict[str, Any]:
+    if 300 <= status < 400:
+        raise OnecError("bad_response", "Сервер 1С ответил перенаправлением. Перенаправления не выполняются.", status)
+
+    payload: Any = None
+    try:
+        payload = json.loads(raw.decode("utf-8-sig")) if raw else None
+    except (UnicodeDecodeError, ValueError):
+        payload = None
+
+    if isinstance(payload, dict) and payload.get("ok") is True and isinstance(payload.get("result"), dict):
+        if status != 200:
+            raise OnecError("bad_response", "Неожиданный ответ HTTP-сервиса 1С.", status)
+        return payload["result"]
+
+    if isinstance(payload, dict) and payload.get("ok") is False and isinstance(payload.get("error"), dict):
+        error = payload["error"]
+        code = str(error.get("code") or "onec_error")[:64]
+        message = str(error.get("message") or "1С вернула ошибку.")[:500]
+        raise OnecError(code, message, status)
+
+    if status == 401:
+        raise OnecError("auth_failed", "1С отклонила имя или пароль сервисного пользователя.", status)
+    if status == 403:
+        raise OnecError("forbidden", "У пользователя 1С нет права на сервис Incode MCP.", status)
+    if status == 404:
+        raise OnecError("not_found", "HTTP-сервис Incode MCP не найден: проверьте публикацию и расширение.", status)
+    raise OnecError("bad_response", "Неожиданный ответ HTTP-сервиса 1С.", status)

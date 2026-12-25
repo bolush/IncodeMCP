@@ -1,0 +1,140 @@
+"""Ядро прокси: единственное место, где выполняются инструменты.
+
+Все входы (MCP, function calling, Telegram-бот) вызывают Core.call_tool, поэтому
+проверка аргументов, режим «только чтение», лимиты и журнал у них общие.
+"""
+from __future__ import annotations
+
+import re
+import time
+from dataclasses import dataclass
+from typing import Any
+
+from jsonschema import Draft202012Validator
+
+from . import __version__
+from .audit import AuditLog
+from .config import Settings
+from .onec_client import OnecClient, OnecError
+from .profiles import Profiles
+from .tools import TOOLS, ToolSpec
+
+
+@dataclass(frozen=True)
+class Caller:
+    """Кто делает вызов. MCP-клиенты называют себя, но модель не сообщают: поле model у них пустое."""
+
+    entry: str  # mcp-stdio | mcp-http | function | telegram
+    client: str = "unknown"
+    client_version: str = ""
+    model: str = ""
+    user: str = ""
+
+
+class ToolError(Exception):
+    """Отказ инструмента. Текст безопасно показывать модели и пользователю."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(f"{code}: {message}")
+        self.code = code
+        self.message = message
+
+
+class Core:
+    def __init__(self, settings: Settings, onec: OnecClient, profiles: Profiles, audit: AuditLog) -> None:
+        self._settings = settings
+        self._onec = onec
+        self._profiles = profiles
+        self._audit = audit
+        self._tools: dict[str, ToolSpec] = dict(TOOLS)
+
+    def list_tools(self) -> list[ToolSpec]:
+        return list(self._tools.values())
+
+    async def call_tool(self, name: str, arguments: dict[str, Any] | None, caller: Caller) -> dict[str, Any]:
+        arguments = arguments or {}
+        started = time.monotonic()
+        error: str | None = None
+        try:
+            spec = self._tools.get(name)
+            if spec is None:
+                raise ToolError("unknown_tool", "Такого инструмента нет.")
+            if self._settings.read_only and not spec.read_only:
+                raise ToolError("read_only_mode", "Включён режим «только чтение»: инструменты записи отключены.")
+            problems = sorted(Draft202012Validator(spec.input_schema).iter_errors(arguments), key=lambda e: list(e.path))
+            if problems:
+                raise ToolError("invalid_arguments", "Неверные параметры: " + problems[0].message[:200])
+            handler = getattr(self, "_tool_" + name)
+            try:
+                return await handler(arguments, caller)
+            except OnecError as exc:
+                raise ToolError(exc.code, exc.message) from None
+        except ToolError as exc:
+            error = exc.code
+            raise
+        except Exception:
+            error = "internal_error"
+            raise ToolError("internal_error", "Внутренняя ошибка прокси.") from None
+        finally:
+            self._audit.write(
+                entry=caller.entry,
+                client=caller.client,
+                client_version=caller.client_version,
+                model=caller.model,
+                user=caller.user,
+                tool=name[:64],
+                arguments=arguments,
+                rows=None,
+                duration_ms=int((time.monotonic() - started) * 1000),
+                error=error,
+            )
+
+    async def _tool_get_info(self, arguments: dict[str, Any], caller: Caller) -> dict[str, Any]:
+        raw = await self._onec.call("get_info", {}, _meta(caller))
+        configuration = raw.get("configuration") or {}
+        name = str(configuration.get("name", ""))
+        version = str(configuration.get("version", ""))
+        user = raw.get("user") or {}
+        return {
+            "configuration": {
+                "name": name,
+                "synonym": str(configuration.get("synonym", "")),
+                "version": version,
+                "vendor": str(configuration.get("vendor", "")),
+            },
+            "platform_version": str(raw.get("platform_version", "")),
+            "compatibility_mode": normalize_compatibility(str(configuration.get("compatibility_mode", ""))),
+            "run_mode": str(configuration.get("run_mode", "")),
+            "profile": self._profiles.detect(name, version),
+            "access": {
+                "read_only": True,
+                "user_is_admin": bool(user.get("is_admin", False)),
+            },
+            "product": {
+                "proxy_version": __version__,
+                "extension_version": str(raw.get("extension_version", "")),
+                "api_version": str(raw.get("api_version", "")),
+            },
+        }
+
+
+def _meta(caller: Caller) -> dict[str, str]:
+    return {
+        "entry": caller.entry,
+        "client": caller.client[:100],
+        "client_version": caller.client_version[:50],
+        "model": caller.model[:100],
+    }
+
+
+_COMPATIBILITY = re.compile(r"^(?:Версия|Version)(\d+)_(\d+)_(\d+)$")
+
+
+def normalize_compatibility(value: str) -> str:
+    """«Версия8_3_26» -> «8.3.26». Режим «не использовать» означает версию самой платформы."""
+    match = _COMPATIBILITY.match(value.strip())
+    if match:
+        return ".".join(match.groups())
+    if value.strip() in ("НеИспользовать", "Не использовать", "DontUse"):
+        return "не используется"
+    return value

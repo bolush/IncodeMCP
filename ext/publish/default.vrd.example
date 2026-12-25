@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Пример публикации базы 1С для Incode MCP.
+  Публикуется только HTTP-сервис расширения imcp_API. Тонкий и веб-клиент, OData и
+  веб-сервисы через эту публикацию закрыты.
+
+  Замените СЕРВЕР и БАЗА. Имя и пароль пользователя в строку подключения НЕ вписывать:
+  прокси передаёт их в каждом запросе, аутентификацию 1С отключать нельзя.
+  Публикация должна быть доступна только по HTTPS и только из внутренней сети или VPN.
+-->
+<point xmlns="http://v8.1c.ru/8.2/virtual-resource-system"
+		xmlns:xs="http://www.w3.org/2001/XMLSchema"
+		xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+		base="/imcp"
+		ib="Srvr=&quot;СЕРВЕР&quot;;Ref=&quot;БАЗА&quot;;"
+		enable="false">
+	<httpServices publishByDefault="false"
+			publishExtensionsByDefault="false">
+		<service name="imcp_API"
+				rootUrl="imcp"
+				enable="true"
+				reuseSessions="autouse"
+				sessionMaxAge="20"
+				poolSize="10"
+				poolTimeout="5"/>
+	</httpServices>
+	<standardOdata enable="false"/>
+	<ws enable="false"/>
+</point>

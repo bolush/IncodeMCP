@@ -1,0 +1,25 @@
+[project]
+name = "incode-mcp"
+version = "0.1.0"
+description = "Incode MCP для 1С: прокси между ИИ-клиентами и HTTP-сервисом расширения 1С"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp>=2.4,<3",
+    "jsonschema>=4.20",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=1.0",
+]
+
+[project.scripts]
+incode-mcp = "incode_mcp.__main__:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["incode_mcp*"]

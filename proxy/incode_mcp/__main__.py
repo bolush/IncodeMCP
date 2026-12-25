@@ -1,0 +1,109 @@
+"""Запуск прокси.
+
+    python -m incode_mcp stdio   локальный клиент (Claude Code, Gemini CLI), по умолчанию
+    python -m incode_mcp http    streamable HTTP с токеном в заголовке
+    python -m incode_mcp check   проверка связи с 1С и настроек
+
+Настройки берутся из переменных окружения, см. .env.example.
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import logging
+import sys
+
+from .audit import AuditLog
+from .config import ConfigError, Settings
+from .core import Caller, Core, ToolError
+from .onec_client import OnecClient, OnecError
+from .profiles import Profiles
+
+
+def build_core(settings: Settings) -> tuple[Core, OnecClient]:
+    onec = OnecClient(settings)
+    core = Core(settings, onec, Profiles.load(settings.profiles_dir), AuditLog(settings.audit_file))
+    return core, onec
+
+
+async def run_stdio(settings: Settings) -> int:
+    from mcp import stdio_server
+
+    from .mcp_server import build_server
+
+    core, onec = build_core(settings)
+    server = build_server(core, "mcp-stdio")
+    try:
+        async with stdio_server() as (read_stream, write_stream):
+            await server.run(read_stream, write_stream, server.create_initialization_options())
+    finally:
+        await onec.aclose()
+    return 0
+
+
+def run_http(settings: Settings) -> int:
+    import uvicorn
+
+    from .http_auth import BearerTokenMiddleware
+    from .mcp_server import build_server
+
+    if not settings.http_token:
+        print("Ошибка настроек: для режима http нужен IMCP_HTTP_TOKEN (не короче 32 символов)", file=sys.stderr)
+        return 2
+    core, _onec = build_core(settings)
+    server = build_server(core, "mcp-http")
+    app = BearerTokenMiddleware(server.streamable_http_app(host=settings.http_host), settings.http_token)
+    uvicorn.run(app, host=settings.http_host, port=settings.http_port, log_level="warning")
+    return 0
+
+
+async def run_check(settings: Settings) -> int:
+    core, onec = build_core(settings)
+    try:
+        await onec.ping()
+        info = await core.call_tool("get_info", {}, Caller(entry="check", client="incode-mcp check"))
+    except (OnecError, ToolError) as exc:
+        print(f"Проверка не прошла [{exc.code}]: {exc.message}")
+        return 1
+    finally:
+        await onec.aclose()
+    configuration = info["configuration"]
+    print("Связь с 1С есть.")
+    print(f"Конфигурация: {configuration['synonym']} ({configuration['name']}), версия {configuration['version']}")
+    print(f"Платформа: {info['platform_version']}, режим совместимости: {info['compatibility_mode']}")
+    print(f"Профиль: {info['profile']['id']}")
+    print(f"Расширение: {info['product']['extension_version']}, прокси: {info['product']['proxy_version']}")
+    if info["access"]["user_is_admin"]:
+        print("Внимание: у пользователя 1С есть право «Администрирование». Для ИИ нужен пользователь только с чтением.")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="incode-mcp", description="Incode MCP для 1С: прокси для ИИ-клиентов")
+    parser.add_argument("mode", nargs="?", default="stdio", choices=["stdio", "http", "check"])
+    args = parser.parse_args(argv)
+
+    # В режиме stdio стандартный вывод занят протоколом: журнал работы идёт только в stderr.
+    logging.basicConfig(stream=sys.stderr, level=logging.WARNING, format="%(asctime)s %(levelname)s %(message)s")
+    for stream in (sys.stdout, sys.stderr):
+        if args.mode != "stdio" or stream is sys.stderr:
+            try:
+                stream.reconfigure(encoding="utf-8")
+            except (AttributeError, ValueError):
+                pass
+
+    try:
+        settings = Settings.from_env()
+    except ConfigError as exc:
+        print(f"Ошибка настроек: {exc}", file=sys.stderr)
+        return 2
+
+    if args.mode == "http":
+        return run_http(settings)
+    if args.mode == "check":
+        return asyncio.run(run_check(settings))
+    return asyncio.run(run_stdio(settings))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

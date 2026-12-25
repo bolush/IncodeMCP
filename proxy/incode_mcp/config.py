@@ -1,0 +1,103 @@
+"""Настройки прокси. Берутся только из переменных окружения: в коде и в git секретов нет."""
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from urllib.parse import urlsplit
+
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+MIN_HTTP_TOKEN_LENGTH = 32
+
+
+class ConfigError(ValueError):
+    """Ошибка настроек. Текст безопасно показывать: значений секретов в нём нет."""
+
+
+@dataclass(frozen=True)
+class Settings:
+    onec_url: str
+    onec_user: str
+    onec_password: str = field(repr=False)
+    onec_ca_file: str | None = None
+    onec_timeout: float = 30.0
+    max_response_bytes: int = 2_000_000
+    read_only: bool = True
+    audit_file: str | None = None
+    profiles_dir: str | None = None
+    http_token: str | None = field(default=None, repr=False)
+    http_host: str = "127.0.0.1"
+    http_port: int = 8765
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
+        env = os.environ if env is None else env
+
+        url = env.get("IMCP_ONEC_URL", "").strip()
+        if not url:
+            raise ConfigError("Не задан IMCP_ONEC_URL: адрес HTTP-сервиса 1С, например https://сервер/база/hs/imcp")
+        parts = urlsplit(url)
+        host = (parts.hostname or "").lower()
+        if parts.scheme == "http":
+            if not (host in LOCAL_HOSTS and _flag(env, "IMCP_ALLOW_HTTP_LOCALHOST", False)):
+                raise ConfigError(
+                    "IMCP_ONEC_URL должен начинаться с https://. Адрес http:// допускается только для localhost "
+                    "при IMCP_ALLOW_HTTP_LOCALHOST=1 (стенд разработки)."
+                )
+        elif parts.scheme != "https":
+            raise ConfigError("IMCP_ONEC_URL должен начинаться с https://")
+        if not host:
+            raise ConfigError("В IMCP_ONEC_URL не указан сервер")
+        if parts.username or parts.password:
+            raise ConfigError("Имя и пароль в IMCP_ONEC_URL не указываются: для них есть IMCP_ONEC_USER и IMCP_ONEC_PASSWORD")
+
+        user = env.get("IMCP_ONEC_USER", "").strip()
+        password = env.get("IMCP_ONEC_PASSWORD", "")
+        if not user:
+            raise ConfigError("Не задан IMCP_ONEC_USER: пользователь 1С для ИИ")
+        if not password:
+            raise ConfigError("Не задан IMCP_ONEC_PASSWORD. Пользователь 1С без пароля не допускается.")
+
+        token = env.get("IMCP_HTTP_TOKEN") or None
+        if token is not None and len(token) < MIN_HTTP_TOKEN_LENGTH:
+            raise ConfigError(f"IMCP_HTTP_TOKEN короче {MIN_HTTP_TOKEN_LENGTH} символов")
+
+        return cls(
+            onec_url=url.rstrip("/"),
+            onec_user=user,
+            onec_password=password,
+            onec_ca_file=env.get("IMCP_ONEC_CA_FILE") or None,
+            onec_timeout=_number(env, "IMCP_ONEC_TIMEOUT", 30.0, 1.0, 300.0),
+            max_response_bytes=int(_number(env, "IMCP_MAX_RESPONSE_BYTES", 2_000_000, 1_000, 50_000_000)),
+            read_only=_flag(env, "IMCP_READ_ONLY", True),
+            audit_file=env.get("IMCP_AUDIT_FILE") or None,
+            profiles_dir=env.get("IMCP_PROFILES_DIR") or None,
+            http_token=token,
+            http_host=env.get("IMCP_HTTP_HOST", "127.0.0.1").strip() or "127.0.0.1",
+            http_port=int(_number(env, "IMCP_HTTP_PORT", 8765, 1, 65535)),
+        )
+
+
+def _flag(env: Mapping[str, str], name: str, default: bool) -> bool:
+    raw = env.get(name)
+    if raw is None or raw.strip() == "":
+        return default
+    value = raw.strip().lower()
+    if value in ("1", "true", "yes", "да"):
+        return True
+    if value in ("0", "false", "no", "нет"):
+        return False
+    raise ConfigError(f"{name}: ожидается 1 или 0")
+
+
+def _number(env: Mapping[str, str], name: str, default: float, low: float, high: float) -> float:
+    raw = env.get(name)
+    if raw is None or raw.strip() == "":
+        return default
+    try:
+        value = float(raw)
+    except ValueError:
+        raise ConfigError(f"{name}: ожидается число") from None
+    if not low <= value <= high:
+        raise ConfigError(f"{name}: допустимо от {low:g} до {high:g}")
+    return value
