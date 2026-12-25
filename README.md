@@ -7,7 +7,7 @@ MCP-сервер, через который разные ИИ (Claude, ChatGPT, 
 | Срез | Что | Статус |
 |---|---|---|
 | 0 | Исследование и архитектура | сделан 25.12.2026, отчёт: [docs/slice0.md](docs/slice0.md) |
-| 1 | Каркас: расширение, HTTP-сервис, прокси, `get_info`, подключение Claude Code | код написан, тесты прокси проходят; расширение ещё не установлено на стенд |
+| 1 | Каркас: расширение, HTTP-сервис, прокси, `get_info`, подключение Claude Code | код написан, тесты прокси проходят; расширение проверено на пустой локальной базе (загрузка, контроль модулей, сборка `.cfe`); на стенд ещё не установлено |
 | 2-10 | см. техническое задание | не начаты |
 
 ## Схема
@@ -35,12 +35,21 @@ cd ..
 proxy\.venv\Scripts\python.exe -m pytest
 ```
 
+Проверка исходников расширения на пустой файловой базе (сервер 1С не участвует, папка `stand` в git не попадает):
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File ext\build.ps1 -Action create -File D:\IncodeMCP\stand\empty
+powershell -NoProfile -ExecutionPolicy Bypass -File ext\build.ps1 -Action load   -File D:\IncodeMCP\stand\empty
+powershell -NoProfile -ExecutionPolicy Bypass -File ext\build.ps1 -Action check  -File D:\IncodeMCP\stand\empty
+powershell -NoProfile -ExecutionPolicy Bypass -File ext\build.ps1 -Action dump   -File D:\IncodeMCP\stand\empty
+```
+
 Запуск прокси: `python -m incode_mcp stdio | http | check`, настройки в переменных окружения, см. [.env.example](.env.example).
 Подключение Claude Code: [docs/clients/claude-code.md](docs/clients/claude-code.md).
 
 ## Служебные скрипты
 
-Оба только читают, ничего не меняют.
+Эти два только читают, ничего не меняют. `tools/stand_users.py` и `ext/build.ps1` (действия load, update, delete) меняют базу: только с разрешения владельца.
 
 ```
 python tools/env_check.py <сервер> <база> <пользователь> [файл.json]

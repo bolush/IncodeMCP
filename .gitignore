@@ -10,7 +10,7 @@ tools/out/
 # Стенд разработки: веб-сервер, сертификаты, публикация, журналы
 stand/
 logs/
-ext/build/logs/
+ext/build/
 *.pem
 *.key
 

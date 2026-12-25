@@ -4,28 +4,7 @@
 	<setForAttributesByDefault>true</setForAttributesByDefault>
 	<independentRightsOfChildObjects>false</independentRightsOfChildObjects>
 	<object>
-		<name>HTTPService.imcp_API</name>
-		<right>
-			<name>Use</name>
-			<value>true</value>
-		</right>
-	</object>
-	<object>
-		<name>HTTPService.imcp_API.URLTemplate.Инструмент</name>
-		<right>
-			<name>Use</name>
-			<value>true</value>
-		</right>
-	</object>
-	<object>
 		<name>HTTPService.imcp_API.URLTemplate.Инструмент.Method.Вызвать</name>
-		<right>
-			<name>Use</name>
-			<value>true</value>
-		</right>
-	</object>
-	<object>
-		<name>HTTPService.imcp_API.URLTemplate.Проверка</name>
 		<right>
 			<name>Use</name>
 			<value>true</value>

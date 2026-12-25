@@ -15,14 +15,19 @@
   $env:ONEC_PWD = '...'
   powershell -NoProfile -ExecutionPolicy Bypass -File ext\build.ps1 -Action load -Server srv -Base base -User admin
 
+Для проверки на пустой файловой базе вместо -Server и -Base указать -File <каталог базы>
+(-Action create создаёт такую базу; сервер 1С при этом не участвует).
+
 Пароль берётся из переменной окружения ONEC_PWD и в файлы не записывается.
 Журналы конфигуратора: ext\build\logs (в git не попадают).
 #>
 param(
-    [Parameter(Mandatory = $true)][ValidateSet('load', 'update', 'check', 'dump', 'delete')][string]$Action,
-    [Parameter(Mandatory = $true)][string]$Server,
-    [Parameter(Mandatory = $true)][string]$Base,
-    [Parameter(Mandatory = $true)][string]$User,
+    [Parameter(Mandatory = $true)][ValidateSet('create', 'load', 'update', 'check', 'dump', 'delete')][string]$Action,
+    [string]$Server,
+    [string]$Base,
+    [string]$User,
+    [string]$File,
+    [int]$TimeoutSec = 900,
     [string]$Platform = 'C:\Program Files\1cv8\8.3.27.1688\bin\1cv8.exe'
 )
 
@@ -35,6 +40,12 @@ $LogDir = Join-Path $BuildDir 'logs'
 $Cfe = Join-Path $BuildDir "$ExtensionName.cfe"
 
 if (-not (Test-Path $Platform)) { throw "Не найдена платформа 1С: $Platform" }
+if ($File) {
+    if ($Server -or $Base) { throw 'Укажите либо -File, либо -Server и -Base.' }
+} elseif (-not ($Server -and $Base -and $User)) {
+    throw 'Для серверной базы нужны -Server, -Base и -User.'
+}
+if ($Action -eq 'create' -and -not $File) { throw 'Действие create только для файловой базы (-File).' }
 if (-not (Test-Path (Join-Path $Source 'Configuration.xml'))) { throw "Не найдены исходники расширения: $Source" }
 New-Item -ItemType Directory -Force $LogDir | Out-Null
 
@@ -47,25 +58,54 @@ function Read-Log([string]$path) {
     catch { return [Text.Encoding]::GetEncoding(1251).GetString($bytes) }
 }
 
+function Start-Platform([string]$name, [string[]]$arguments, [string]$log) {
+    if (Test-Path $log) { Remove-Item -LiteralPath $log -Force }
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    $process = Start-Process -FilePath $Platform -ArgumentList $arguments -PassThru -NoNewWindow
+    $null = $process.Handle   # иначе в PowerShell 5.1 не читается код завершения
+    if (-not $process.WaitForExit($TimeoutSec * 1000)) {
+        # Останавливаем только свой процесс, по его номеру.
+        Stop-Process -Id $process.Id -Force
+        throw "Шаг $name не завершился за $TimeoutSec с, процесс остановлен"
+    }
+    $watch.Stop()
+    return @{ Code = $process.ExitCode; Seconds = [int]$watch.Elapsed.TotalSeconds }
+}
+
 function Invoke-Designer([string]$name, [string[]]$tail) {
     $log = Join-Path $LogDir "$name.log"
-    if (Test-Path $log) { Remove-Item -LiteralPath $log -Force }
 
     # Каждый аргумент в кавычках: иначе 1С неверно разбирает пути с пробелами и кириллицей.
-    $arguments = @('DESIGNER', '/S', """$Server\$Base""", '/N', """$User""", '/P', """$($env:ONEC_PWD)""") +
+    if ($File) {
+        $connection = @('/F', """$File""")
+        if ($User) { $connection += @('/N', """$User""", '/P', """$($env:ONEC_PWD)""") }
+    } else {
+        $connection = @('/S', """$Server\$Base""", '/N', """$User""", '/P', """$($env:ONEC_PWD)""")
+    }
+    $arguments = @('DESIGNER') + $connection +
         $tail + @('/Out', """$log""", '/DisableStartupDialogs', '/DisableStartupMessages')
 
-    $watch = [Diagnostics.Stopwatch]::StartNew()
-    $process = Start-Process -FilePath $Platform -ArgumentList $arguments -Wait -PassThru -NoNewWindow
-    $watch.Stop()
+    $run = Start-Platform $name $arguments $log
 
-    Write-Output "== $name : код $($process.ExitCode), $([int]$watch.Elapsed.TotalSeconds) с"
+    Write-Output "== $name : код $($run.Code), $($run.Seconds) с"
     $text = Read-Log $log
     if ([string]::IsNullOrWhiteSpace($text)) { Write-Output '   (сообщений нет)' } else { Write-Output $text.Trim() }
-    if ($process.ExitCode -ne 0) { throw "Конфигуратор завершился с кодом $($process.ExitCode), шаг $name" }
+    if ($run.Code -ne 0) { throw "Конфигуратор завершился с кодом $($run.Code), шаг $name" }
+}
+
+function New-FileBase {
+    if (Test-Path (Join-Path $File '1Cv8.1CD')) { throw "База уже есть: $File" }
+    $log = Join-Path $LogDir 'create.log'
+    $arguments = @('CREATEINFOBASE', """File='$File'""", '/Out', """$log""", '/DisableStartupDialogs', '/DisableStartupMessages')
+    $run = Start-Platform 'create' $arguments $log
+    Write-Output "== create : код $($run.Code), $($run.Seconds) с"
+    $text = Read-Log $log
+    if (-not [string]::IsNullOrWhiteSpace($text)) { Write-Output $text.Trim() }
+    if ($run.Code -ne 0) { throw "Не удалось создать файловую базу, код $($run.Code)" }
 }
 
 switch ($Action) {
+    'create' { New-FileBase }
     'load'   { Invoke-Designer 'load'   @('/LoadConfigFromFiles', """$Source""", '-Extension', $ExtensionName) }
     'update' { Invoke-Designer 'update' @('/UpdateDBCfg', '-Extension', $ExtensionName) }
     'check'  { Invoke-Designer 'check'  @('/CheckModules', '-Server', '-ExtendedModulesCheck', '-Extension', $ExtensionName) }
