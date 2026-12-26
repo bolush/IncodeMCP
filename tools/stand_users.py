@@ -40,6 +40,21 @@ def new_password() -> str:
     return "Imcp-" + secrets.token_urlsafe(24) + "-9z"
 
 
+def save_env(values: dict[str, str]) -> None:
+    """Обновляет только указанные имена в .env.stand, остальные настройки стенда сохраняет."""
+    current: dict[str, str] = {}
+    if ENV_FILE.exists():
+        for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
+            if "=" in line and not line.startswith("#"):
+                name, value = line.split("=", 1)
+                current[name] = value
+    current.update(values)
+    ENV_FILE.write_text(
+        "# Только для стенда разработки. В git не добавлять.\n" + "".join(f"{k}={v}\n" for k, v in current.items()),
+        encoding="utf-8",
+    )
+
+
 def upsert(conn, name: str, password: str, roles: list[str]) -> str:
     users = conn.InfoBaseUsers
     user = call(users, "FindByName", name)
@@ -88,14 +103,11 @@ def main() -> int:
             test_password, norole_password = new_password(), new_password()
             print(TEST_USER, upsert(conn, TEST_USER, test_password, [SERVICE_ROLE]))
             print(NOROLE_USER, upsert(conn, NOROLE_USER, norole_password, []))
-            ENV_FILE.write_text(
-                "# Создано tools/stand_users.py. Только для стенда разработки. В git не добавлять.\n"
-                f"IMCP_IT_USER={TEST_USER}\n"
-                f"IMCP_IT_PASSWORD={test_password}\n"
-                f"IMCP_IT_NOROLE_USER={NOROLE_USER}\n"
-                f"IMCP_IT_NOROLE_PASSWORD={norole_password}\n",
-                encoding="utf-8",
-            )
+            save_env({
+                "IMCP_IT_USER": TEST_USER, "IMCP_IT_PASSWORD": test_password,
+                "IMCP_IT_NOROLE_USER": NOROLE_USER, "IMCP_IT_NOROLE_PASSWORD": norole_password,
+                "IMCP_ONEC_USER": TEST_USER, "IMCP_ONEC_PASSWORD": test_password,
+            })
             print(f"Пароли записаны в {ENV_FILE.name} (на экран не выводятся)")
         else:
             print(TEST_USER, delete(conn, TEST_USER))

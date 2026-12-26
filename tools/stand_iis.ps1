@@ -3,8 +3,9 @@
 
 Проще всего запустить tools\stand_iis.cmd двойным щелчком. Откат: tools\stand_iis_undo.cmd.
 
-Создаёт отдельный сайт IncodeMCP со своим пулом и сертификатом. Адрес только 127.0.0.1:8443,
-из сети и интернета сайт не виден. Другие сайты, пулы и публикации не меняет.
+Создаёт отдельный сайт IncodeMCP со своим пулом и сертификатом. Адрес https://127.0.0.1:8443/imcp:
+по имени localhost Windows сначала идёт на ::1, где сертификата нет. С других адресов соединение
+обрывается до запроса, потому что сертификат привязан только к 127.0.0.1. Другие сайты, пулы и публикации не меняет.
 Результат пишет в stand\iis\result.txt. Паролей в скрипте и публикации нет.
 #>
 param(
@@ -98,7 +99,7 @@ try {
     Write-Line "Пул $Name создан"
     & icacls.exe $Dir /grant "IIS AppPool\${Name}:(OI)(CI)RX" /Q | Out-Null
 
-    $cert = New-SelfSignedCertificate -DnsName 'localhost' -CertStoreLocation Cert:\LocalMachine\My -FriendlyName $CertName `
+    $cert = New-SelfSignedCertificate -Subject 'CN=localhost' -TextExtension @('2.5.29.17={text}DNS=localhost&IPAddress=127.0.0.1') -CertStoreLocation Cert:\LocalMachine\My -FriendlyName $CertName `
         -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -KeyExportPolicy NonExportable -NotAfter (Get-Date).AddYears(2)
     $pem = "-----BEGIN CERTIFICATE-----`n" + [Convert]::ToBase64String($cert.RawData, 'InsertLineBreaks').Replace("`r", '') + "`n-----END CERTIFICATE-----`n"
     [IO.File]::WriteAllText((Join-Path $Dir 'localhost.pem'), $pem)
@@ -125,8 +126,8 @@ try {
 
     Start-Website -Name $Name -ErrorAction SilentlyContinue
     Start-Sleep -Seconds 2
-    Write-Line "Сайт $Name : $((Get-Website -Name $Name).State), https://localhost:$Port/imcp"
-    $code = & curl.exe -s -k -o NUL -m 40 -w '%{http_code}' "https://localhost:$Port/imcp/hs/imcp/v1/ping"
+    Write-Line "Сайт $Name : $((Get-Website -Name $Name).State), https://127.0.0.1:$Port/imcp"
+    $code = & curl.exe -s -k -o NUL -m 40 -w '%{http_code}' "https://127.0.0.1:$Port/imcp/hs/imcp/v1/ping"
     Write-Line "Ответ без пароля: $code (ожидается 401)"
     Write-Line 'Готово.'
 } catch {

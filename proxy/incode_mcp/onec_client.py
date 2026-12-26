@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import json
+import ssl
 from typing import Any
 
 import httpx2
@@ -41,7 +42,7 @@ class OnecClient:
                 "Authorization": basic_auth_header(settings.onec_user, settings.onec_password),
                 "Accept": "application/json",
             },
-            verify=settings.onec_ca_file or True,
+            verify=ssl.create_default_context(cafile=settings.onec_ca_file) if settings.onec_ca_file else True,
             timeout=settings.onec_timeout,
             follow_redirects=False,
             trust_env=False,

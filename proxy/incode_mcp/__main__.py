@@ -4,17 +4,19 @@
     python -m incode_mcp http    streamable HTTP с токеном в заголовке
     python -m incode_mcp check   проверка связи с 1С и настроек
 
-Настройки берутся из переменных окружения, см. .env.example.
+Настройки берутся из переменных окружения, см. .env.example. Ключ --env-file ПУТЬ добавляет настройки
+из файла; если имя задано и в файле, и в окружении, действует окружение.
 """
 from __future__ import annotations
 
 import argparse
 import asyncio
 import logging
+import os
 import sys
 
 from .audit import AuditLog
-from .config import ConfigError, Settings
+from .config import ConfigError, Settings, read_env_file
 from .core import Caller, Core, ToolError
 from .onec_client import OnecClient, OnecError
 from .profiles import Profiles
@@ -81,6 +83,7 @@ async def run_check(settings: Settings) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="incode-mcp", description="Incode MCP для 1С: прокси для ИИ-клиентов")
     parser.add_argument("mode", nargs="?", default="stdio", choices=["stdio", "http", "check"])
+    parser.add_argument("--env-file", help="файл настроек вида ИМЯ=значение, не должен попадать в git")
     args = parser.parse_args(argv)
 
     # В режиме stdio стандартный вывод занят протоколом: журнал работы идёт только в stderr.
@@ -93,7 +96,8 @@ def main(argv: list[str] | None = None) -> int:
                 pass
 
     try:
-        settings = Settings.from_env()
+        file_values = read_env_file(args.env_file) if args.env_file else {}
+        settings = Settings.from_env({**file_values, **os.environ})
     except ConfigError as exc:
         print(f"Ошибка настроек: {exc}", file=sys.stderr)
         return 2

@@ -14,6 +14,26 @@ class ConfigError(ValueError):
     """Ошибка настроек. Текст безопасно показывать: значений секретов в нём нет."""
 
 
+def read_env_file(path: str) -> dict[str, str]:
+    """Читает файл настроек вида ИМЯ=значение. Пустые строки и строки с # пропускаются."""
+    try:
+        with open(path, encoding="utf-8-sig") as file:
+            lines = file.read().splitlines()
+    except OSError as exc:
+        raise ConfigError(f"Не удалось прочитать файл настроек {path}: {exc.strerror}") from None
+    values: dict[str, str] = {}
+    for number, line in enumerate(lines, 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        name, sep, value = line.partition("=")
+        if not sep or not name.strip():
+            # Содержимое строки не показываем: в ней может быть пароль.
+            raise ConfigError(f"Файл настроек {path}, строка {number}: нужен вид ИМЯ=значение")
+        values[name.strip()] = value.strip()
+    return values
+
+
 @dataclass(frozen=True)
 class Settings:
     onec_url: str

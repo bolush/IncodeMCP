@@ -2,18 +2,19 @@
 
 Claude Code запускает прокси сам как локальный процесс (транспорт stdio). Публичный адрес не нужен.
 
-## 1. Настройки
+## 1. Файл настроек
 
-Пароль пользователя 1С в файлы проекта не пишется. Задайте переменные окружения в системе
-или в личном файле, который не попадает в git:
+Создайте личный файл, который не попадает в git и доступен только вам, например `C:\IncodeMCP\my.env`:
 
 ```
 IMCP_ONEC_URL=https://<веб-сервер>/<публикация>/hs/imcp
 IMCP_ONEC_USER=<пользователь 1С для ИИ>
 IMCP_ONEC_PASSWORD=<пароль>
+IMCP_AUDIT_FILE=C:\IncodeMCP\logs\audit.jsonl
 ```
 
-Полный список: [.env.example](../../.env.example).
+Полный список: [.env.example](../../.env.example). Вместо файла можно задать переменные окружения:
+если имя есть и там, и там, действует окружение.
 
 ## 2. Файл `.mcp.json` в папке, где работает Claude Code
 
@@ -21,32 +22,20 @@ IMCP_ONEC_PASSWORD=<пароль>
 {
   "mcpServers": {
     "incode-1c": {
-      "command": "D:\\IncodeMCP\\proxy\\.venv\\Scripts\\python.exe",
-      "args": ["-m", "incode_mcp", "stdio"],
-      "env": {
-        "PYTHONPATH": "D:\\IncodeMCP\\proxy",
-        "IMCP_ONEC_URL": "${IMCP_ONEC_URL}",
-        "IMCP_ONEC_USER": "${IMCP_ONEC_USER}",
-        "IMCP_ONEC_PASSWORD": "${IMCP_ONEC_PASSWORD}",
-        "IMCP_AUDIT_FILE": "D:\\IncodeMCP\\logs\\imcp-audit.jsonl"
-      }
+      "command": "C:\\IncodeMCP\\proxy\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "incode_mcp", "stdio", "--env-file", "C:\\IncodeMCP\\my.env"]
     }
   }
 }
 ```
 
-Значения `${...}` Claude Code подставляет из переменных окружения, поэтому секретов в файле нет.
-
-То же одной командой:
-
-```
-claude mcp add incode-1c -- D:\IncodeMCP\proxy\.venv\Scripts\python.exe -m incode_mcp stdio
-```
+Пароля в этом файле нет, только путь к файлу настроек. При первом открытии папки Claude Code
+спросит, доверять ли серверу `incode-1c`: разрешите. Проверено с Claude Code 2.1.358.
 
 ## 3. Проверка
 
 ```
-D:\IncodeMCP\proxy\.venv\Scripts\python.exe -m incode_mcp check
+C:\IncodeMCP\proxy\.venv\Scripts\python.exe -m incode_mcp check --env-file C:\IncodeMCP\my.env
 ```
 
 Команда проверяет связь с 1С и выводит конфигурацию, версию и профиль. Затем в Claude Code:

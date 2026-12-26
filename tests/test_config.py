@@ -81,3 +81,23 @@ def test_number_limits():
     with pytest.raises(ConfigError):
         Settings.from_env(env(IMCP_ONEC_TIMEOUT="много"))
     assert Settings.from_env(env(IMCP_ONEC_TIMEOUT="10")).onec_timeout == 10.0
+
+
+def test_env_file_is_read(tmp_path):
+    from incode_mcp.config import read_env_file
+
+    path = tmp_path / "settings.env"
+    path.write_text("# вымышленные значения\n\nIMCP_ONEC_USER = бот\nIMCP_ONEC_PASSWORD=a=b=c\n", encoding="utf-8")
+    assert read_env_file(str(path)) == {"IMCP_ONEC_USER": "бот", "IMCP_ONEC_PASSWORD": "a=b=c"}
+
+
+def test_env_file_errors_do_not_show_content(tmp_path):
+    from incode_mcp.config import ConfigError, read_env_file
+
+    path = tmp_path / "settings.env"
+    path.write_text("тайное-значение-без-имени\n", encoding="utf-8")
+    with pytest.raises(ConfigError) as info:
+        read_env_file(str(path))
+    assert "тайное" not in str(info.value)
+    with pytest.raises(ConfigError):
+        read_env_file(str(tmp_path / "нет-такого.env"))

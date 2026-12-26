@@ -3,6 +3,8 @@
 .env.*
 !.env.example
 *.local.json
+# Подключение Claude Code на конкретном ПК, пример в docs/clients/claude-code.md
+.mcp.json
 
 # Результаты проверок окружения (могут содержать имена серверов и баз клиента)
 tools/out/

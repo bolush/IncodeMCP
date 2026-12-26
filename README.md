@@ -7,7 +7,7 @@ MCP-сервер, через который разные ИИ (Claude, ChatGPT, 
 | Срез | Что | Статус |
 |---|---|---|
 | 0 | Исследование и архитектура | сделан 25.12.2026, отчёт: [docs/slice0.md](docs/slice0.md) |
-| 1 | Каркас: расширение, HTTP-сервис, прокси, `get_info`, подключение Claude Code | код написан, тесты прокси проходят; расширение проверено на пустой локальной базе (загрузка, контроль модулей, сборка `.cfe`); на стенд ещё не установлено |
+| 1 | Каркас: расширение, HTTP-сервис, прокси, `get_info`, подключение Claude Code | сделан 26.12.2026: установлен на стенде (БП КР ред. 3, 3.6.3.37), Claude Code подключён |
 | 2-10 | см. техническое задание | не начаты |
 
 ## Схема
@@ -46,6 +46,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ext\build.ps1 -Action dump  
 
 Запуск прокси: `python -m incode_mcp stdio | http | check`, настройки в переменных окружения, см. [.env.example](.env.example).
 Подключение Claude Code: [docs/clients/claude-code.md](docs/clients/claude-code.md).
+
+## Стенд: HTTPS в IIS этого ПК
+
+`tools/stand_iis.cmd` создаёт отдельный сайт `https://127.0.0.1:8443/imcp` со своим пулом и сертификатом (нужны права администратора), `tools/stand_iis_undo.cmd` всё убирает. Настройки и пароли стенда лежат в `.env.stand` (в git не попадает).
+
+```
+proxy\.venv\Scripts\python.exe -m incode_mcp check --env-file .env.stand
+```
 
 ## Служебные скрипты
 
