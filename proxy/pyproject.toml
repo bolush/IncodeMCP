@@ -1,11 +1,12 @@
 [project]
 name = "incode-mcp"
-version = "0.6.0"
+version = "0.8.0"
 description = "Incode MCP для 1С: прокси между ИИ-клиентами и HTTP-сервисом расширения 1С"
 requires-python = ">=3.11"
 dependencies = [
     "mcp>=2.4,<3",
     "jsonschema>=4.20",
+    "pyjwt[crypto]>=2.10",
 ]
 
 [project.optional-dependencies]

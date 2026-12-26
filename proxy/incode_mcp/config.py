@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -64,6 +65,9 @@ class Settings:
     ai_base_url: str = ""
     ai_api_key: str = field(default="", repr=False)
     ai_timeout: float = 120.0
+    token_key_file: str = ""
+    token_issuer: str = "incode-mcp"
+    token_audience: str = "imcp"
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -124,6 +128,9 @@ class Settings:
             http_port=int(_number(env, "IMCP_HTTP_PORT", 8765, 1, 65535)),
             allowed_providers=allowed,
             client_providers=_client_providers(env),
+            token_key_file=env.get("IMCP_ONEC_TOKEN_KEY_FILE", "").strip(),
+            token_issuer=_latin(env, "IMCP_ONEC_TOKEN_ISSUER", "incode-mcp"),
+            token_audience=_latin(env, "IMCP_ONEC_TOKEN_AUDIENCE", "imcp"),
             **ai,
         )
 
@@ -174,6 +181,13 @@ def _ai_settings(env: Mapping[str, str], allowed: frozenset[str]) -> dict[str, A
         "ai_api_key": key,
         "ai_timeout": _number(env, "IMCP_AI_TIMEOUT", 120.0, 5.0, 900.0),
     }
+
+
+def _latin(env: Mapping[str, str], name: str, default: str) -> str:
+    value = env.get(name, "").strip() or default
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", value):
+        raise ConfigError(f"{name}: допустимы латинские буквы, цифры, точка, дефис и подчёркивание")
+    return value
 
 
 def _flag(env: Mapping[str, str], name: str, default: bool) -> bool:

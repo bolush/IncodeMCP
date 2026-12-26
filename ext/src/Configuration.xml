@@ -52,7 +52,7 @@
 			<ScriptVariant>Russian</ScriptVariant>
 			<DefaultRoles/>
 			<Vendor>ОсОО «Инкод ТМ»</Vendor>
-			<Version>0.5.0</Version>
+			<Version>0.8.0</Version>
 			<DefaultLanguage>Language.Русский</DefaultLanguage>
 			<BriefInformation/>
 			<DetailedInformation/>
@@ -65,6 +65,7 @@
 			<Subsystem>imcp_IncodeMCP</Subsystem>
 			<Role>imcp_ИспользованиеСервиса</Role>
 			<Role>imcp_Администратор</Role>
+			<Role>imcp_СлужбаБота</Role>
 			<CommonModule>imcp_Ядро</CommonModule>
 			<CommonModule>imcp_Метаданные</CommonModule>
 			<CommonModule>imcp_Запросы</CommonModule>
@@ -72,7 +73,9 @@
 			<CommonModule>imcp_Правила</CommonModule>
 			<CommonModule>imcp_Защита</CommonModule>
 			<CommonModule>imcp_ПоляПоПравилам</CommonModule>
+			<CommonModule>imcp_Telegram</CommonModule>
 			<HTTPService>imcp_API</HTTPService>
+			<DataProcessor>imcp_ПривязкаTelegram</DataProcessor>
 			<InformationRegister>imcp_Ограничения</InformationRegister>
 		</ChildObjects>
 	</Configuration>

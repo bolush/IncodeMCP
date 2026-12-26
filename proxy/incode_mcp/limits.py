@@ -1,4 +1,4 @@
-"""Ограничение числа вызовов: скользящее окно в одну минуту на каждого вызывающего."""
+"""Ограничение числа вызовов: скользящее окно (по умолчанию минута) на каждого вызывающего."""
 from __future__ import annotations
 
 import math
@@ -10,8 +10,9 @@ WINDOW_SECONDS = 60.0
 
 
 class RateLimiter:
-    def __init__(self, per_minute: int, clock: Callable[[], float] = time.monotonic) -> None:
-        self._limit = per_minute
+    def __init__(self, limit: int, clock: Callable[[], float] = time.monotonic, window: float = WINDOW_SECONDS) -> None:
+        self._limit = limit
+        self._window = window
         self._clock = clock
         self._calls: dict[str, deque[float]] = defaultdict(deque)
 
@@ -21,9 +22,12 @@ class RateLimiter:
             return 0
         now = self._clock()
         calls = self._calls[key]
-        while calls and now - calls[0] >= WINDOW_SECONDS:
+        while calls and now - calls[0] >= self._window:
             calls.popleft()
         if len(calls) >= self._limit:
-            return max(1, math.ceil(WINDOW_SECONDS - (now - calls[0])))
+            return max(1, math.ceil(self._window - (now - calls[0])))
         calls.append(now)
         return 0
+
+    def forget(self, key: str) -> None:
+        self._calls.pop(key, None)

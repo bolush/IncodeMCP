@@ -2,7 +2,7 @@
 
     proxy\\.venv\\Scripts\\python.exe tools/live_tests.py [параметры pytest]
 
-Файлы тестов друг от друга не зависят и идут одновременно, каждый в своём процессе.
+Группы тестов друг от друга не зависят и идут одновременно, каждая в своём процессе.
 """
 import os
 import subprocess
@@ -15,11 +15,18 @@ sys.path.insert(0, str(ROOT / "proxy"))
 from incode_mcp.config import read_env_file  # noqa: E402
 
 env = {**os.environ, "PYTHONIOENCODING": "utf-8", **read_env_file(str(ROOT / ".env.stand"))}
-files = sorted(path.name for path in (ROOT / "tests").glob("test_integration_*.py"))
+# Проверки с пометкой admin ждут COM-соединение администратора (около 25 секунд), поэтому идут отдельно от быстрых.
+jobs = []
+for path in sorted((ROOT / "tests").glob("test_integration_*.py")):
+    if "mark.admin" in path.read_text(encoding="utf-8"):
+        jobs += [(path.name, "not admin"), (path.name, "admin")]
+    else:
+        jobs.append((path.name, "not admin"))
 running = [
-    (name, subprocess.Popen([sys.executable, "-m", "pytest", "-q", "--tb=short", f"tests/{name}", *sys.argv[1:]],
-                            cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8"))
-    for name in files
+    (f"{name} [{marks}]",
+     subprocess.Popen([sys.executable, "-m", "pytest", "-q", "--tb=short", "-m", marks, f"tests/{name}", *sys.argv[1:]],
+                      cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8"))
+    for name, marks in jobs
 ]
 failed = False
 for name, process in running:

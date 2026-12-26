@@ -143,6 +143,7 @@ def set_rules(base):
     call(saved, "Write")
 
 
+@pytest.mark.admin
 @needs_admin
 async def test_rules_from_register(live_settings, set_rules):
     core = core_for(live_settings)
@@ -166,6 +167,7 @@ async def test_rules_from_register(live_settings, set_rules):
     assert (await query(live_settings, unit_query))["row_count"] <= 1
 
 
+@pytest.mark.admin
 @needs_admin
 @pytest.mark.parametrize("rule", [("Справочник.Банки", "Закрыть"), ("Банки", "Закрыто"), ("Справочник.Банки.Код.Лишнее", "Закрыто")])
 def test_wrong_rule_is_not_saved(base, set_rules, rule):
@@ -176,6 +178,7 @@ def test_wrong_rule_is_not_saved(base, set_rules, rule):
     assert rule not in [(record.Имя, record.Режим) for record in (call(current, "Get", n) for n in range(call(current, "Count")))]
 
 
+@pytest.mark.admin
 @needs_admin
 async def test_every_call_is_written_to_1c_journal(live_settings, base):
     mark = "imcp" + uuid.uuid4().hex[:12]

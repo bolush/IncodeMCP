@@ -37,6 +37,8 @@ class Caller:
     model: str = ""
     user: str = ""
     provider: str = ""  # код из providers.PROVIDERS, если вход знает его точно
+    onec_user: str = ""  # проброс: с правами какого пользователя 1С выполнять. Пусто: сервисный пользователь
+    no_model: bool = False  # ответ идёт человеку напрямую, ИИ-провайдер не участвует (кнопки бота)
 
 
 class ToolError(Exception):
@@ -111,7 +113,7 @@ class Core:
     def _check_provider(self, caller: Caller) -> None:
         """Список разрешённых ИИ-провайдеров. Служебные входы (check, test) данные модели не отдают."""
         allowed = self._settings.allowed_providers
-        if not allowed or caller.entry in ("check", "test"):
+        if not allowed or caller.no_model or caller.entry in ("check", "test"):
             return
         provider = caller.provider or provider_of_client(caller.client, dict(self._settings.client_providers))
         if provider not in allowed:
@@ -119,7 +121,7 @@ class Core:
             raise ToolError("provider_not_allowed", f"Настройки компании не разрешают отправлять данные: {title}.")
 
     async def _tool_get_info(self, arguments: dict[str, Any], caller: Caller) -> dict[str, Any]:
-        raw = await self._onec.call("get_info", {}, _meta(caller))
+        raw = await self._onec.call("get_info", {}, _meta(caller), caller.onec_user)
         configuration = raw.get("configuration") or {}
         name = str(configuration.get("name", ""))
         version = str(configuration.get("version", ""))
@@ -148,10 +150,10 @@ class Core:
         }
 
     async def _tool_list_objects(self, arguments: dict[str, Any], caller: Caller) -> dict[str, Any]:
-        return await self._onec.call("list_objects", arguments, _meta(caller))
+        return await self._onec.call("list_objects", arguments, _meta(caller), caller.onec_user)
 
     async def _tool_describe_object(self, arguments: dict[str, Any], caller: Caller) -> dict[str, Any]:
-        return await self._onec.call("describe_object", arguments, _meta(caller))
+        return await self._onec.call("describe_object", arguments, _meta(caller), caller.onec_user)
 
     async def _tool_run_query(self, arguments: dict[str, Any], caller: Caller) -> dict[str, Any]:
         return await self._data_call("run_query", arguments, caller)
@@ -206,9 +208,16 @@ class Core:
             raise ToolError("nothing_found", f"По тексту «{search[:100]}» ничего не найдено. Сократи слово до основы.")
         return found
 
+    async def profile(self, caller: Caller) -> Profile:
+        """Профиль конфигурации: какие готовые отчёты есть у этой базы."""
+        try:
+            return await self._current_profile(caller)
+        except OnecError as exc:
+            raise ToolError(exc.code, exc.message) from None
+
     async def _current_profile(self, caller: Caller) -> Profile:
         if self._profile is None or time.monotonic() - self._profile[0] > PROFILE_TTL:
-            self._remember_profile(await self._onec.call("get_info", {}, _meta(caller)))
+            self._remember_profile(await self._onec.call("get_info", {}, _meta(caller), caller.onec_user))
         assert self._profile is not None
         return self._profile[1]
 
@@ -220,7 +229,7 @@ class Core:
 
     async def _data_call(self, tool: str, arguments: dict[str, Any], caller: Caller) -> dict[str, Any]:
         """Инструменты, которые читают данные: таймаут запроса задают настройки, а не модель."""
-        result = await self._onec.call(tool, {**arguments, "timeout": self._settings.query_timeout}, _meta(caller))
+        result = await self._onec.call(tool, {**arguments, "timeout": self._settings.query_timeout}, _meta(caller), caller.onec_user)
         if self._anonymizer is not None:
             result, hidden = self._anonymizer.clean_result(result)
             if hidden:

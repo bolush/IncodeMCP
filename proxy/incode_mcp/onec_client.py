@@ -15,6 +15,7 @@ from typing import Any
 import httpx2
 
 from .config import Settings
+from .passthrough import TokenSigner
 
 
 class OnecError(Exception):
@@ -34,7 +35,13 @@ def basic_auth_header(user: str, password: str) -> str:
 
 
 class OnecClient:
-    def __init__(self, settings: Settings, transport: httpx2.AsyncBaseTransport | None = None) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        transport: httpx2.AsyncBaseTransport | None = None,
+        signer: TokenSigner | None = None,
+    ) -> None:
+        self._signer = signer
         self._max_bytes = settings.max_response_bytes
         self._client = httpx2.AsyncClient(
             base_url=settings.onec_url + "/",
@@ -55,12 +62,22 @@ class OnecClient:
     async def ping(self) -> dict[str, Any]:
         return await self._request("GET", "v1/ping", None)
 
-    async def call(self, tool: str, arguments: dict[str, Any], meta: dict[str, Any] | None = None) -> dict[str, Any]:
-        return await self._request("POST", f"v1/tool/{tool}", {"arguments": arguments, "meta": meta or {}})
+    async def call(
+        self, tool: str, arguments: dict[str, Any], meta: dict[str, Any] | None = None, as_user: str = ""
+    ) -> dict[str, Any]:
+        """as_user: имя пользователя 1С, с чьими правами выполнить вызов. Пусто: сервисный пользователь."""
+        headers = None
+        if as_user:
+            if self._signer is None:
+                raise OnecError("passthrough_off", "Вход от имени сотрудника не настроен.")
+            headers = {"Authorization": self._signer.authorization(as_user)}
+        return await self._request("POST", f"v1/tool/{tool}", {"arguments": arguments, "meta": meta or {}}, headers)
 
-    async def _request(self, method: str, path: str, body: dict[str, Any] | None) -> dict[str, Any]:
+    async def _request(
+        self, method: str, path: str, body: dict[str, Any] | None, headers: dict[str, str] | None = None
+    ) -> dict[str, Any]:
         try:
-            async with self._client.stream(method, path, json=body) as response:
+            async with self._client.stream(method, path, json=body, headers=headers) as response:
                 chunks: list[bytes] = []
                 size = 0
                 async for chunk in response.aiter_bytes():
@@ -73,10 +90,10 @@ class OnecClient:
             raise OnecError("timeout", "1С не ответила за отведённое время.") from None
         except httpx2.HTTPError:
             raise OnecError("unavailable", "Нет связи с HTTP-сервисом 1С.") from None
-        return _parse(status, b"".join(chunks))
+        return _parse(status, b"".join(chunks), as_employee=headers is not None)
 
 
-def _parse(status: int, raw: bytes) -> dict[str, Any]:
+def _parse(status: int, raw: bytes, as_employee: bool = False) -> dict[str, Any]:
     if 300 <= status < 400:
         raise OnecError("bad_response", "Сервер 1С ответил перенаправлением. Перенаправления не выполняются.", status)
 
@@ -97,6 +114,9 @@ def _parse(status: int, raw: bytes) -> dict[str, Any]:
         message = str(error.get("message") or "1С вернула ошибку.")[:500]
         raise OnecError(code, message, status)
 
+    if as_employee and status in (401, 402, 500):
+        # Токен отклоняет сама платформа, до расширения запрос не доходит. Её текст наружу не отдаём.
+        raise OnecError("employee_sign_in_failed", "1С не приняла вход сотрудника: доступ закрыт или вход по токену не настроен.", status)
     if status == 401:
         raise OnecError("auth_failed", "1С отклонила имя или пароль сервисного пользователя.", status)
     if status == 403:

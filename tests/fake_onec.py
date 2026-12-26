@@ -10,12 +10,15 @@ import json
 from typing import Any
 
 import httpx2
+import jwt
 
 GOOD_USER = "ИИ_Чтение"
 GOOD_PASSWORD = "Пр0верочный-пароль-только-для-тестов"
 NO_PASSWORD_USER = "БезПароля"
 NO_ROLE_USER = "БезРоли"
 NO_ROLE_PASSWORD = "Другой-пар0ль-только-для-тестов"
+EMPLOYEE = "Вымышлев Иван"
+OTHER_EMPLOYEE = "Примерова Анна"
 
 INFO: dict[str, Any] = {
     "api_version": "1",
@@ -48,7 +51,13 @@ class FakeOnec:
             GOOD_USER: {"password": GOOD_PASSWORD, "role": True, "admin": False},
             NO_PASSWORD_USER: {"password": "", "role": True, "admin": True},
             NO_ROLE_USER: {"password": NO_ROLE_PASSWORD, "role": False, "admin": False},
+            EMPLOYEE: {"password": "x", "role": True, "admin": False, "token": True},
+            OTHER_EMPLOYEE: {"password": "x", "role": True, "admin": False, "token": True},
         }
+        self.public_key: str | None = None  # сертификат из файла публикации
+        self.codes: dict[str, str] = {}  # одноразовый код: пользователь
+        self.links: dict[str, str] = {}  # номер в Telegram: пользователь
+        self.calls: list[tuple[str, str]] = []  # (пользователь 1С, инструмент)
         self.requests: list[httpx2.Request] = []
         self.mode = "normal"  # normal | html | huge | redirect | timeout | down
         self.columns: list[str] = ["Контрагент", "Сумма"]
@@ -73,7 +82,12 @@ class FakeOnec:
         if self.mode == "huge":
             return httpx2.Response(200, content=b"x" * 5_000_000)
 
-        user = self._authenticate(request)
+        if request.headers.get("Authorization", "").startswith("Bearer "):
+            user = self._by_token(request.headers["Authorization"][7:])
+            if user is None:
+                return httpx2.Response(402, text="<exception>Цифровая подпись токена доступа недействительна</exception>")
+        else:
+            user = self._authenticate(request)
         if user is None:
             return httpx2.Response(401, headers={"WWW-Authenticate": "Basic"})
         account = self.users[user]
@@ -87,11 +101,21 @@ class FakeOnec:
             return _ok({"pong": True, "api_version": "1"})
         if request.method == "POST" and "/v1/tool/" in path:
             tool = path.rsplit("/", 1)[-1]
+            self.calls.append((user, tool))
             if tool == "get_info":
                 result = dict(self.info)
                 result["user"] = {"name": user, "is_admin": account["admin"]}
                 return _ok(result)
             arguments = json.loads(request.content)["arguments"]
+            if tool in ("bot_link", "bot_user"):
+                if user != GOOD_USER:
+                    return _error(400, "forbidden", "Нужна роль службы бота.")
+                number = arguments["telegram_id"]
+                if tool == "bot_link" and arguments["code"] in self.codes:
+                    self.links[number] = self.codes.pop(arguments["code"])
+                    return _ok({"linked": True, "user": self.links[number]})
+                known = self.links.get(number, "") if tool == "bot_user" else ""
+                return _ok({"linked": bool(known), "user": known})
             if tool == "list_objects":
                 return _ok(_list_objects(arguments))
             if tool == "describe_object":
@@ -114,6 +138,13 @@ class FakeOnec:
                 return _ok({"register": arguments["register"], "columns": ["Остаток"], "rows": [[42]], "row_count": 1, "truncated": False})
             return _error(404, "unknown_tool", "Неизвестный инструмент: " + tool)
         return httpx2.Response(404)
+
+    def _by_token(self, token: str) -> str | None:
+        try:
+            claims = jwt.decode(token, self.public_key or "", algorithms=["RS256"], audience="imcp", issuer="incode-mcp")
+        except Exception:
+            return None
+        return claims["sub"] if self.users.get(claims["sub"], {}).get("token") else None
 
     def _authenticate(self, request: httpx2.Request) -> str | None:
         header = request.headers.get("Authorization", "")

@@ -1,6 +1,6 @@
 # Лицензии
 
-Состояние на 25.12.2026 (после среза 0).
+Состояние на 26.12.2026.
 
 ## Сторонний код
 
@@ -33,6 +33,9 @@
 | cryptography | 51.0.1 | Apache-2.0 OR BSD-3-Clause |
 | opentelemetry-api, python-multipart | 1.46.2, 0.0.37 | Apache-2.0 |
 | cffi | 2.1.1 | MIT-0 |
+| anthropic (официальный SDK Claude, нужен боту и команде ask) | 2.25.0 | Apache-2.0 |
+| openpyxl, et-xmlfile (файлы Excel) | 3.1.5, 2.0.0 | MIT |
+| jiter, docstring-parser, sniffio | 0.21.0, 0.18.0, 1.3.1 | MIT |
 | pywin32 | 312 | PSF |
 | typing_extensions | 4.16.0 | PSF-2.0 |
 
