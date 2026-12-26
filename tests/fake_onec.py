@@ -51,6 +51,8 @@ class FakeOnec:
         }
         self.requests: list[httpx2.Request] = []
         self.mode = "normal"  # normal | html | huge | redirect | timeout | down
+        self.columns: list[str] = ["Контрагент", "Сумма"]
+        self.items: list[dict[str, str]] = [{"object": "Справочник.Контрагенты", "ref": REF, "title": "Вымышленный контрагент"}]
         self.rows: list[list[Any]] = [["Вымышленный контрагент", 100.5], ["Другой вымышленный", 7]]
         self.info: dict[str, Any] = json.loads(json.dumps(INFO))
 
@@ -101,9 +103,9 @@ class FakeOnec:
                 if "ОШИБКА" in arguments["query"]:
                     return _error(400, "query_error", "Ошибка в запросе: поле не найдено")
                 rows = self.rows[: arguments.get("limit", 200)]
-                return _ok({"columns": ["Контрагент", "Сумма"], "rows": rows, "row_count": len(rows), "truncated": len(rows) < len(self.rows)})
+                return _ok({"columns": self.columns, "rows": rows, "row_count": len(rows), "truncated": len(rows) < len(self.rows)})
             if tool == "find":
-                return _ok({"items": [{"object": "Справочник.Контрагенты", "ref": REF, "title": "Вымышленный контрагент"}], "truncated": False})
+                return _ok({"items": self.items, "truncated": False})
             if tool == "get_object":
                 if arguments["ref"] != REF:
                     return _error(400, "object_not_found", "Ссылка не распознана или нет права на чтение.")

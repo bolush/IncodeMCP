@@ -19,7 +19,7 @@ from typing import Any
 from .names import FIRST_NAMES
 
 # Имена полей и объектов метаданных, ссылки и служебные значения. Всё остальное в ответе проверяется.
-SERVICE_KEYS = frozenset({"columns", "object", "register", "ref", "name", "mode", "date_from", "date_to"})
+SERVICE_KEYS = frozenset({"columns", "report", "note", "object", "register", "ref", "name", "mode", "date_from", "date_to"})
 
 _REF = re.compile(r"^[А-Яа-яЁёA-Za-z]+\.[\w]+(?:\.[\w]+)?:[0-9a-fA-F-]{36}$")
 _ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2})?$")

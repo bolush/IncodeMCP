@@ -36,7 +36,8 @@ async def test_balances(make_core, read_audit):
 )
 async def test_query_timeout_comes_from_settings(make_core, fake, tool, arguments):
     await make_core(query_timeout=9).call_tool(tool, arguments, CALLER)
-    assert json.loads(fake.requests[0].content)["arguments"] == {**arguments, "timeout": 9}
+    sent = json.loads(fake.requests[-1].content)["arguments"]
+    assert sent["timeout"] == 9 and sent.items() >= arguments.items()
 
 
 @pytest.mark.parametrize(

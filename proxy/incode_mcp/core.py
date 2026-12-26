@@ -8,18 +8,22 @@ from __future__ import annotations
 import re
 import time
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 from jsonschema import Draft202012Validator
 
-from . import __version__
+from . import __version__, reports
 from .audit import AuditLog
 from .config import Settings
 from .onec_client import OnecClient, OnecError
 from .limits import RateLimiter
 from .privacy import Anonymizer
-from .profiles import Profiles
+from .profiles import Profile, Profiles
 from .tools import TOOLS, ToolSpec
+
+
+PROFILE_TTL = 600  # секунд: после обновления конфигурации профиль определится заново
 
 
 @dataclass(frozen=True)
@@ -50,6 +54,7 @@ class Core:
         self._audit = audit
         self._tools: dict[str, ToolSpec] = dict(TOOLS)
         self._limiter = RateLimiter(settings.calls_per_minute)
+        self._profile: tuple[float, Profile] | None = None
         self._anonymizer = Anonymizer() if settings.anonymize else None
 
     def list_tools(self) -> list[ToolSpec]:
@@ -105,6 +110,7 @@ class Core:
         name = str(configuration.get("name", ""))
         version = str(configuration.get("version", ""))
         user = raw.get("user") or {}
+        profile = self._remember_profile(raw)
         return {
             "configuration": {
                 "name": name,
@@ -115,7 +121,7 @@ class Core:
             "platform_version": str(raw.get("platform_version", "")),
             "compatibility_mode": normalize_compatibility(str(configuration.get("compatibility_mode", ""))),
             "run_mode": str(configuration.get("run_mode", "")),
-            "profile": self._profiles.detect(name, version),
+            "profile": profile.summary(),
             "access": {
                 "read_only": True,
                 "user_is_admin": bool(user.get("is_admin", False)),
@@ -137,6 +143,16 @@ class Core:
         return await self._data_call("run_query", arguments, caller)
 
     async def _tool_find(self, arguments: dict[str, Any], caller: Caller) -> dict[str, Any]:
+        main = (await self._current_profile(caller)).find_objects
+        if main and not arguments.get("objects"):
+            # Сначала основные справочники профиля: быстрее и меньше лишнего. Не нашлось: все справочники.
+            try:
+                result = await self._data_call("find", {**arguments, "objects": list(main)}, caller)
+                if result.get("items"):
+                    return result
+            except OnecError as exc:
+                if exc.code != "object_not_found":  # справочник закрыт правилом клиента или правами
+                    raise
         return await self._data_call("find", arguments, caller)
 
     async def _tool_get_object(self, arguments: dict[str, Any], caller: Caller) -> dict[str, Any]:
@@ -144,6 +160,49 @@ class Core:
 
     async def _tool_balances(self, arguments: dict[str, Any], caller: Caller) -> dict[str, Any]:
         return await self._data_call("balances", arguments, caller)
+
+    async def _tool_report(self, arguments: dict[str, Any], caller: Caller) -> dict[str, Any]:
+        profile = await self._current_profile(caller)
+        report = profile.reports.get(arguments["report"])
+        if report is None:
+            available = ", ".join(profile.reports) or "нет"
+            raise ToolError(
+                "report_not_available",
+                f"Для этой конфигурации такого готового отчёта нет. Доступны: {available}. Используй balances или run_query.",
+            )
+        try:
+            start, end = reports.period(report, arguments, date.today())
+            found = await self._search_for_report(report, str(arguments.get("search") or "").strip(), caller)
+            text, parameters = reports.build_query(report, start, end, found, str(arguments.get("account") or "").strip())
+        except reports.ReportError as exc:
+            raise ToolError("invalid_arguments", str(exc)) from None
+        # Общий итог приходит отдельной строкой, поэтому лимит на одну больше.
+        limit = min(max(arguments.get("limit", 50), 1) + 1, 1000)
+        query: dict[str, Any] = {"query": text, "parameters": parameters, "limit": limit}
+        return reports.shape(report, start, end, await self._data_call("run_query", query, caller))
+
+    async def _search_for_report(self, report: Any, search: str, caller: Caller) -> list[str] | None:
+        if not search:
+            return None
+        if not report.search_objects:
+            raise reports.ReportError(f"У отчёта {report.name} нет отбора по названию.")
+        query = {"text": search, "objects": list(report.search_objects), "limit": 100}
+        found = [item["ref"] for item in (await self._data_call("find", query, caller)).get("items", []) if item.get("ref")]
+        if not found:
+            raise ToolError("nothing_found", f"По тексту «{search[:100]}» ничего не найдено. Сократи слово до основы.")
+        return found
+
+    async def _current_profile(self, caller: Caller) -> Profile:
+        if self._profile is None or time.monotonic() - self._profile[0] > PROFILE_TTL:
+            self._remember_profile(await self._onec.call("get_info", {}, _meta(caller)))
+        assert self._profile is not None
+        return self._profile[1]
+
+    def _remember_profile(self, info: dict[str, Any]) -> Profile:
+        configuration = info.get("configuration") or {}
+        profile = self._profiles.detect(str(configuration.get("name", "")), str(configuration.get("version", "")))
+        self._profile = (time.monotonic(), profile)
+        return profile
 
     async def _data_call(self, tool: str, arguments: dict[str, Any], caller: Caller) -> dict[str, Any]:
         """Инструменты, которые читают данные: таймаут запроса задают настройки, а не модель."""

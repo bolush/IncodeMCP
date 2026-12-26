@@ -251,3 +251,44 @@ async def test_balances_filter_and_account(live_settings):
         with pytest.raises(ToolError) as info:
             await core.call_tool("balances", {**base, **wrong}, CALLER)
         assert info.value.code == code
+
+
+async def test_reports_agree_with_balances(live_settings):
+    """Готовые отчёты сверяются с остатками регистра и между собой."""
+    core = core_for(live_settings)
+    period = {"date_from": "2026-01-01", "date_to": "2026-12-31"}
+
+    async def report(name, **arguments):
+        dates = period if name in ("trial_balance", "cash") else {"date_to": period["date_to"]}
+        return await core.call_tool("report", {"report": name, **dates, **arguments}, CALLER)
+
+    sheet = await report("trial_balance", limit=500)
+    assert sheet["rows"] and sheet["truncated"] is False
+    for column in sheet["columns"][2:]:
+        index = sheet["columns"].index(column)
+        assert round(sum(row[index] for row in sheet["rows"]), 2) == sheet["totals"][column]
+    for debit, credit in (("НачалоДт", "НачалоКт"), ("ОборотДт", "ОборотКт"), ("КонецДт", "КонецКт")):
+        assert sheet["totals"][debit] == sheet["totals"][credit] > 0
+
+    closing = {row[0]: row[6] - row[7] for row in sheet["rows"]}
+    accounts = {
+        "stock": (("1610", "1620", "1640", "1695", "1710", "1720", "1730", "1740", "1750"), "Сумма", 1),
+        "receivables": (("1410", "1570", "1590", "3210", "3220"), "ДолгМинусАванс", 1),
+        "payables": (("3110", "3112", "3113", "3190", "1810", "1820", "1830", "1890"), "ДолгМинусАванс", -1),
+    }
+    for name, (codes, column, sign) in accounts.items():
+        totals = (await report(name))["totals"]
+        assert totals[column] == pytest.approx(sign * sum(closing.get(code, 0) for code in codes)), name
+    cash = (await report("cash"))["totals"]
+    assert cash["НаКонец"] == pytest.approx(sum(value for code, value in closing.items() if code[:2] in ("11", "12")))
+    assert cash["НаНачало"] + cash["Поступило"] - cash["Израсходовано"] == pytest.approx(cash["НаКонец"])
+
+
+async def test_report_search_and_account(live_settings):
+    core = core_for(live_settings)
+    every = await core.call_tool("report", {"report": "stock", "date_to": "2026-12-31"}, CALLER)
+    name = every["rows"][0][0]
+    one = await core.call_tool("report", {"report": "stock", "date_to": "2026-12-31", "search": name}, CALLER)
+    assert name in [row[0] for row in one["rows"]] and one["row_count"] <= every["row_count"]
+    group = {"report": "trial_balance", "date_from": "2026-01-01", "date_to": "2026-12-31", "account": "1100"}
+    assert {row[0][:2] for row in (await core.call_tool("report", group, CALLER))["rows"]} == {"11"}

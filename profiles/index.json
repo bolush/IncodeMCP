@@ -1,10 +1,5 @@
 {
   "profiles": [
-    {
-      "id": "bp_kg_3",
-      "title": "Бухгалтерия для Кыргызстана, редакция 3",
-      "configuration": "БухгалтерияДляКыргызстана",
-      "version_prefix": "3."
-    }
+    {"id": "bp_kg_3", "configuration": "БухгалтерияДляКыргызстана", "version_prefix": "3."}
   ]
 }

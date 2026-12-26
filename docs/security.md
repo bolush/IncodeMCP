@@ -44,7 +44,7 @@
 | Имя пользователя 1С модели не передаётся | `core.py` | `test_get_info_does_not_return_user_name` |
 | Закрытые объекты и реквизиты (зарплата, кадры, паспорта, контакты): для ИИ их не существует | `imcp_Правила` | `test_restricted_objects_are_invisible` (стенд) |
 | Ссылка на физлицо, сотрудника, пользователя заменяется условным именем, её реквизиты недоступны | `imcp_Защита` | `test_people_are_replaced_by_conditional_names` (стенд) |
-| Текст запроса разбирается до выполнения: 25 способов обойти запрет получают отказ `access_restricted` | `imcp_Защита` | `test_query_can_not_read_restricted_data` (стенд) |
+| Текст запроса разбирается до выполнения: 32 способа обойти запрет получают отказ `access_restricted` | `imcp_Защита` | `test_query_can_not_read_restricted_data` (стенд) |
 | Правила клиента в регистре `imcp_Ограничения`, неверное правило не записывается | `ext/src` | `test_rules_from_register`, `test_wrong_rule_is_not_saved` (стенд) |
 | ФИО, телефоны, e-mail, ПИН, номера паспортов в текстах заменяются условными именами до отправки в модель, включено по умолчанию | `privacy.py` | `tests/test_privacy.py` |
 | Журнал каждого вызова в журнале регистрации 1С, событие `IncodeMCP.Вызов` | `imcp_Защита` | `test_every_call_is_written_to_1c_journal` (стенд) |

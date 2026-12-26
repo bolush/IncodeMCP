@@ -250,8 +250,41 @@ BALANCES = ToolSpec(
     },
 )
 
+REPORTS = ["stock", "receivables", "payables", "trial_balance", "cash"]
+
+REPORT = ToolSpec(
+    name="report",
+    title="Готовый отчёт",
+    description=(
+        "Готовый отчёт по учёту: самый быстрый и надёжный способ ответить на частые вопросы. "
+        "stock: остатки товаров и материалов на дату. receivables: кто нам должен. payables: кому должны мы. "
+        "trial_balance: оборотно-сальдовая ведомость за период. cash: деньги в кассе и на счетах в банке за период. "
+        "Пробуй его раньше, чем balances и run_query. Общая сумма в totals посчитана по всем строкам, "
+        "даже если показаны не все. Какие отчёты есть у этой базы, видно в get_info."
+    ),
+    input_schema={
+        "type": "object",
+        "properties": {
+            "report": {"type": "string", "enum": REPORTS, "description": "Какой отчёт нужен."},
+            "date_to": {"type": "string", "description": "На какую дату или конец периода, ГГГГ-ММ-ДД включительно. По умолчанию сегодня."},
+            "date_from": {
+                "type": "string",
+                "description": "Начало периода ГГГГ-ММ-ДД для trial_balance и cash. По умолчанию первое число месяца date_to.",
+            },
+            "search": {
+                "type": "string",
+                "description": "Часть названия, код или ИНН: товар для stock, контрагент для receivables и payables. Пиши основу слова.",
+            },
+            "account": {"type": "string", "description": "Код счёта для trial_balance, например «1400». Субсчета входят."},
+            "limit": {"type": "integer", "description": "Сколько строк вернуть, от 1 до 1000. По умолчанию 50, сначала самые большие суммы."},
+        },
+        "required": ["report"],
+        "additionalProperties": False,
+    },
+)
+
 TOOLS: dict[str, ToolSpec] = {
-    tool.name: tool for tool in (GET_INFO, LIST_OBJECTS, DESCRIBE_OBJECT, FIND, GET_OBJECT, BALANCES, RUN_QUERY)
+    tool.name: tool for tool in (GET_INFO, REPORT, FIND, GET_OBJECT, BALANCES, LIST_OBJECTS, DESCRIBE_OBJECT, RUN_QUERY)
 }
 
 SERVER_INSTRUCTIONS = (
