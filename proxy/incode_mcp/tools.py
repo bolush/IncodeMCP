@@ -156,7 +156,103 @@ RUN_QUERY = ToolSpec(
     },
 )
 
-TOOLS: dict[str, ToolSpec] = {tool.name: tool for tool in (GET_INFO, LIST_OBJECTS, DESCRIBE_OBJECT, RUN_QUERY)}
+FIND = ToolSpec(
+    name="find",
+    title="Поиск в базе 1С",
+    description=(
+        "Ищет элементы справочников и документы по части наименования, кода, ИНН, артикула или номера документа. "
+        "Вызывай, когда пользователь назвал контрагента, товар, склад или номер документа: "
+        "в ответе есть ref, его передавай в get_object, в filters инструмента balances и в параметры run_query. "
+        "Слова ищутся в любом порядке, регистр не важен. Если ничего не нашлось, сократи слова до основы."
+    ),
+    input_schema={
+        "type": "object",
+        "properties": {
+            "text": {"type": "string", "description": "Что искать, от 2 символов: «альфа», «12345678901234», «00-000123»."},
+            "objects": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": (
+                    "Где искать: полные имена объектов, например [\"Справочник.Контрагенты\"]. "
+                    "Без этого параметра поиск идёт по справочникам. Для документов имя указывать обязательно."
+                ),
+            },
+            "limit": {"type": "integer", "description": "Сколько результатов вернуть, от 1 до 100. По умолчанию 20."},
+        },
+        "required": ["text"],
+        "additionalProperties": False,
+    },
+)
+
+GET_OBJECT = ToolSpec(
+    name="get_object",
+    title="Документ или элемент справочника",
+    description=(
+        "Возвращает реквизиты и табличные части одного документа или элемента справочника по ссылке ref. "
+        "Ссылку возьми из find, balances или run_query с include_refs. Пустые реквизиты в ответ не попадают."
+    ),
+    input_schema={
+        "type": "object",
+        "properties": {
+            "ref": {"type": "string", "description": "Ссылка вида «Справочник.Контрагенты:идентификатор» из поля ref."},
+            "rows": {
+                "type": "integer",
+                "description": "Сколько строк каждой табличной части вернуть, от 0 до 500. По умолчанию 50, 0: без табличных частей.",
+            },
+        },
+        "required": ["ref"],
+        "additionalProperties": False,
+    },
+)
+
+BALANCES = ToolSpec(
+    name="balances",
+    title="Остатки и обороты",
+    description=(
+        "Остатки и обороты по регистру накопления или регистру бухгалтерии: остатки товаров, долги, деньги, "
+        "сальдо и обороты по счёту. Проще и надёжнее, чем run_query. "
+        "Имя регистра найди через list_objects, измерения узнай через describe_object. "
+        "Для вопросов бухгалтерии бери регистр бухгалтерии и account. "
+        "Остаток считается на конец дня date_to. Дт и Кт: дебет и кредит."
+    ),
+    input_schema={
+        "type": "object",
+        "properties": {
+            "register": {"type": "string", "description": "Полное имя регистра, например «РегистрБухгалтерии.Хозрасчетный»."},
+            "mode": {
+                "type": "string",
+                "enum": ["balance", "turnovers", "both"],
+                "description": "balance остатки на дату (по умолчанию), turnovers обороты за период, both начальный остаток, обороты и конечный остаток.",
+            },
+            "date_from": {"type": "string", "description": "Начало периода ГГГГ-ММ-ДД, нужно для turnovers и both."},
+            "date_to": {"type": "string", "description": "Дата остатка или конец периода ГГГГ-ММ-ДД включительно. По умолчанию сегодня."},
+            "group_by": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": (
+                    "Измерения, по которым показать строки, например [\"Склад\", \"Номенклатура\"]. Для регистра бухгалтерии "
+                    "также Счет, Субконто1, Субконто2, Субконто3. Без параметра вернётся одна общая сумма."
+                ),
+            },
+            "filters": {
+                "type": "string",
+                "description": (
+                    "Отборы по измерениям: строка с объектом JSON, например "
+                    '{"Склад": "Справочник.Склады:идентификатор"}. Ссылки возьми из find.'
+                ),
+            },
+            "account": {"type": "string", "description": "Код счёта для регистра бухгалтерии, например «1410». Субсчета входят в отбор."},
+            "limit": {"type": "integer", "description": "Сколько строк вернуть, от 1 до 1000. По умолчанию 200."},
+            "include_refs": {"type": "boolean", "description": "true: вернуть у ссылок поле ref. По умолчанию false."},
+        },
+        "required": ["register"],
+        "additionalProperties": False,
+    },
+)
+
+TOOLS: dict[str, ToolSpec] = {
+    tool.name: tool for tool in (GET_INFO, LIST_OBJECTS, DESCRIBE_OBJECT, FIND, GET_OBJECT, BALANCES, RUN_QUERY)
+}
 
 SERVER_INSTRUCTIONS = (
     "Сервер даёт доступ к базе 1С:Предприятие только на чтение. "

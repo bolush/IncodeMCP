@@ -9,8 +9,9 @@ $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $build = Join-Path $root 'build.ps1'
 $local = Join-Path (Split-Path -Parent $root) 'stand\empty'
 foreach ($action in 'load', 'update') { & $build -Action $action -File $local }
-$check = & $build -Action check -File $local
-$check
+$check = @()
+try { & $build -Action check -File $local | Tee-Object -Variable check }
+catch { throw 'Есть ошибки в модулях, установка в TEST_NUR отменена.' }
 if (($check -join "`n") -notmatch 'Синтаксических ошибок не обнаружено') { throw 'Есть ошибки, установка в TEST_NUR отменена.' }
 if ($Live) {
     $env:ONEC_PWD = ''

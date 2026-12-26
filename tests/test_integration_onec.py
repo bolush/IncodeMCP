@@ -10,6 +10,7 @@
     IMCP_IT_NOPASS_USER    необязательно: пользователь без пароля
     IMCP_IT_EXPECT_CONFIG  необязательно: ожидаемое имя конфигурации
 """
+import json
 import os
 from dataclasses import replace
 
@@ -184,3 +185,69 @@ async def test_bad_queries_are_rejected(live_settings, text, arguments, code):
     with pytest.raises(ToolError) as info:
         await query(live_settings, text, **arguments)
     assert info.value.code == code
+
+
+# Ниже имена объектов конкретной конфигурации: эти тесты идут только на стенде с БП КР ред. 3.
+CURRENCY = "Справочник.Валюты"
+LEDGER = "РегистрБухгалтерии.Хозрасчетный"
+
+
+async def test_find_and_get_object(live_settings):
+    core = core_for(live_settings)
+    found = (await core.call_tool("find", {"text": "usd", "objects": [CURRENCY]}, CALLER))["items"]
+    assert [item["code"] for item in found] == ["840"]
+    by_code = (await core.call_tool("find", {"text": "840", "objects": [CURRENCY]}, CALLER))["items"]
+    assert found[0]["ref"] in [item["ref"] for item in by_code]
+    everywhere = (await core.call_tool("find", {"text": "usd", "limit": 100}, CALLER))["items"]
+    assert found[0]["ref"] in [item["ref"] for item in everywhere]
+
+    card = await core.call_tool("get_object", {"ref": found[0]["ref"]}, CALLER)
+    assert card["object"] == CURRENCY and card["fields"]["Код"] == "840"
+
+
+async def test_find_treats_wildcards_as_text(live_settings):
+    core = core_for(live_settings)
+    assert (await core.call_tool("find", {"text": "%%", "objects": [CURRENCY]}, CALLER))["items"] == []
+    assert (await core.call_tool("find", {"text": "[a-z]", "objects": [CURRENCY]}, CALLER))["items"] == []
+
+
+async def test_balances_match_ledger_entries(live_settings):
+    """Обороты и остатки из balances сверяются с независимым расчётом по проводкам."""
+    core = core_for(live_settings)
+    period = {"date_from": "2026-01-01", "date_to": "2026-12-31"}
+    turnovers = await core.call_tool("balances", {"register": LEDGER, "mode": "turnovers", "group_by": ["Счет"], **period}, CALLER)
+    columns = turnovers["columns"]
+    debit = {row[0]: row[columns.index("СуммаОборотДт")] or 0 for row in turnovers["rows"]}
+
+    text = (
+        "ВЫБРАТЬ Т.СчетДт КАК Счет, СУММА(Т.Сумма) КАК Сумма ИЗ РегистрБухгалтерии.Хозрасчетный КАК Т "
+        "ГДЕ Т.Активность И Т.Период МЕЖДУ &Начало И &Конец СГРУППИРОВАТЬ ПО Т.СчетДт"
+    )
+    entries = await query(live_settings, text, parameters='{"Начало": "2026-01-01", "Конец": "2026-12-31T23:59:59"}')
+    expected = {row[0]: row[1] for row in entries["rows"] if row[0] is not None}
+    assert expected, "в тестовой базе нет проводок за 2026 год"
+    assert {account: total for account, total in debit.items() if total} == {a: s for a, s in expected.items() if s}
+
+    both = await core.call_tool("balances", {"register": LEDGER, "mode": "both", "group_by": ["Счет"], **period}, CALLER)
+    names = both["columns"]
+    for row in both["rows"]:
+        value = {name: (row[names.index(name)] or 0) for name in names[1:]}
+        opening = value["СуммаНачальныйОстатокДт"] - value["СуммаНачальныйОстатокКт"]
+        closing = value["СуммаКонечныйОстатокДт"] - value["СуммаКонечныйОстатокКт"]
+        assert round(opening + value["СуммаОборотДт"] - value["СуммаОборотКт"] - closing, 2) == 0
+
+
+async def test_balances_filter_and_account(live_settings):
+    core = core_for(live_settings)
+    base = {"register": LEDGER, "date_to": "2026-12-31"}
+    total = await core.call_tool("balances", {**base, "group_by": ["Организация"], "include_refs": True}, CALLER)
+    assert total["rows"], "в тестовой базе нет остатков"
+    organization = total["rows"][0][0]["ref"]
+    filters = json.dumps({"Организация": organization}, ensure_ascii=False)
+    filtered = await core.call_tool("balances", {**base, "group_by": ["Организация"], "filters": filters}, CALLER)
+    assert filtered["rows"][0][1:] == total["rows"][0][1:] and filtered["row_count"] == 1
+
+    for wrong, code in (({"account": "нет такого"}, "object_not_found"), ({"group_by": ["НетИзмерения"]}, "invalid_arguments")):
+        with pytest.raises(ToolError) as info:
+            await core.call_tool("balances", {**base, **wrong}, CALLER)
+        assert info.value.code == code

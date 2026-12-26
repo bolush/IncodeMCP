@@ -33,6 +33,8 @@ INFO: dict[str, Any] = {
 }
 
 
+REF = "Справочник.Контрагенты:11111111-2222-3333-4444-555555555555"
+
 OBJECTS: list[dict[str, str]] = [
     {"object": "Справочник.Контрагенты", "title": "Контрагенты", "kind": "catalog"},
     {"object": "Справочник.ДоговорыКонтрагентов", "title": "Договоры", "kind": "catalog"},
@@ -99,6 +101,14 @@ class FakeOnec:
                     return _error(400, "query_error", "Ошибка в запросе: поле не найдено")
                 rows = [["Вымышленный контрагент", 100.5], ["Другой вымышленный", 7]][: arguments.get("limit", 200)]
                 return _ok({"columns": ["Контрагент", "Сумма"], "rows": rows, "row_count": len(rows), "truncated": len(rows) < 2})
+            if tool == "find":
+                return _ok({"items": [{"object": "Справочник.Контрагенты", "ref": REF, "title": "Вымышленный контрагент"}], "truncated": False})
+            if tool == "get_object":
+                if arguments["ref"] != REF:
+                    return _error(400, "object_not_found", "Ссылка не распознана или нет права на чтение.")
+                return _ok({"object": "Справочник.Контрагенты", "ref": REF, "title": "Вымышленный контрагент", "fields": {}, "tabular_sections": []})
+            if tool == "balances":
+                return _ok({"register": arguments["register"], "columns": ["Остаток"], "rows": [[42]], "row_count": 1, "truncated": False})
             return _error(404, "unknown_tool", "Неизвестный инструмент: " + tool)
         return httpx2.Response(404)
 

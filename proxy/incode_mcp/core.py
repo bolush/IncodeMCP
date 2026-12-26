@@ -132,7 +132,20 @@ class Core:
         return await self._onec.call("describe_object", arguments, _meta(caller))
 
     async def _tool_run_query(self, arguments: dict[str, Any], caller: Caller) -> dict[str, Any]:
-        return await self._onec.call("run_query", {**arguments, "timeout": self._settings.query_timeout}, _meta(caller))
+        return await self._data_call("run_query", arguments, caller)
+
+    async def _tool_find(self, arguments: dict[str, Any], caller: Caller) -> dict[str, Any]:
+        return await self._data_call("find", arguments, caller)
+
+    async def _tool_get_object(self, arguments: dict[str, Any], caller: Caller) -> dict[str, Any]:
+        return await self._data_call("get_object", arguments, caller)
+
+    async def _tool_balances(self, arguments: dict[str, Any], caller: Caller) -> dict[str, Any]:
+        return await self._data_call("balances", arguments, caller)
+
+    async def _data_call(self, tool: str, arguments: dict[str, Any], caller: Caller) -> dict[str, Any]:
+        """Инструменты, которые читают данные: таймаут запроса задают настройки, а не модель."""
+        return await self._onec.call(tool, {**arguments, "timeout": self._settings.query_timeout}, _meta(caller))
 
 
 def count_rows(result: dict[str, Any]) -> int | None:
