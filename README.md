@@ -13,7 +13,8 @@ MCP-сервер, через который разные ИИ (Claude, ChatGPT, 
 | 4 | `find`, `get_object`, `balances` | сделан 26.12.2026, обороты сверены с проводками TEST_NUR |
 | 5 | Закрытые данные, обезличивание, журнал | сделан 26.12.2026, 32 способа обхода проверены на TEST_NUR |
 | 6 | Профиль БП КР ред. 3: пять готовых отчётов | сделан 26.12.2026, отчёты сверены с регистром; УТ и Розница: [нет базы](docs/profiles.md) |
-| 7-10 | см. [техническое задание](docs/tz.md) | в работе |
+| 7 | Второй вход: function calling и OpenAPI, модели Claude, DeepSeek, локальные, список разрешённых провайдеров | сделан 26.12.2026 на имитации моделей, [описание](docs/clients/function-calling.md); живая проверка ждёт ключей |
+| 8-10 | см. [техническое задание](docs/tz.md) | в работе |
 
 ## Схема
 
@@ -49,7 +50,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ext\build.ps1 -Action check 
 powershell -NoProfile -ExecutionPolicy Bypass -File ext\build.ps1 -Action dump   -File D:\IncodeMCP\stand\empty
 ```
 
-Запуск прокси: `python -m incode_mcp stdio | http | check`, настройки в переменных окружения, см. [.env.example](.env.example).
+Запуск прокси: `python -m incode_mcp stdio | http | check | ask "вопрос"`, настройки в переменных окружения, см. [.env.example](.env.example).
 Подключение Claude Code: [docs/clients/claude-code.md](docs/clients/claude-code.md).
 
 ## Стенд: HTTPS в IIS этого ПК

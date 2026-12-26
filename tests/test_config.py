@@ -101,3 +101,37 @@ def test_env_file_errors_do_not_show_content(tmp_path):
     assert "тайное" not in str(info.value)
     with pytest.raises(ConfigError):
         read_env_file(str(tmp_path / "нет-такого.env"))
+
+
+def test_model_settings():
+    settings = Settings.from_env(env(IMCP_AI_PROVIDER="deepseek", IMCP_AI_API_KEY="test-key-not-real"))
+    assert settings.ai_model == "deepseek-flash" and settings.ai_base_url == "https://api.deepseek.com"
+    assert "test-key-not-real" not in repr(settings)
+    claude = Settings.from_env(env(IMCP_AI_PROVIDER="anthropic", IMCP_AI_API_KEY="test-key-not-real"))
+    assert claude.ai_model == "claude-opus-5-6"
+    local = Settings.from_env(env(IMCP_AI_PROVIDER="local", IMCP_AI_MODEL="m", IMCP_AI_BASE_URL="http://127.0.0.1:1234/v1"))
+    assert local.ai_api_key == ""
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"IMCP_AI_PROVIDER": "yandex"},
+        {"IMCP_AI_PROVIDER": "deepseek"},
+        {"IMCP_AI_PROVIDER": "openai", "IMCP_AI_API_KEY": "k"},
+        {"IMCP_AI_PROVIDER": "local", "IMCP_AI_MODEL": "m"},
+        {"IMCP_AI_PROVIDER": "deepseek", "IMCP_AI_API_KEY": "k", "IMCP_AI_BASE_URL": "http://api.deepseek.com"},
+        {"IMCP_AI_PROVIDER": "deepseek", "IMCP_AI_API_KEY": "k", "IMCP_ALLOWED_PROVIDERS": "local"},
+        {"IMCP_ALLOWED_PROVIDERS": "local,yandex"},
+        {"IMCP_CLIENT_PROVIDERS": "lm-studio"},
+        {"IMCP_CLIENT_PROVIDERS": "lm-studio=yandex"},
+    ],
+)
+def test_wrong_model_settings_are_rejected(changes):
+    with pytest.raises(ConfigError):
+        Settings.from_env(env(**changes))
+
+
+def test_allowed_providers_setting():
+    settings = Settings.from_env(env(IMCP_ALLOWED_PROVIDERS="Anthropic, local", IMCP_CLIENT_PROVIDERS="LM-Studio=local"))
+    assert settings.allowed_providers == {"anthropic", "local"} and settings.client_providers == (("lm-studio", "local"),)

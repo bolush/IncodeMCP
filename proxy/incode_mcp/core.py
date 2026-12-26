@@ -20,6 +20,7 @@ from .onec_client import OnecClient, OnecError
 from .limits import RateLimiter
 from .privacy import Anonymizer
 from .profiles import Profile, Profiles
+from .providers import PROVIDERS, provider_of_client
 from .tools import TOOLS, ToolSpec
 
 
@@ -35,6 +36,7 @@ class Caller:
     client_version: str = ""
     model: str = ""
     user: str = ""
+    provider: str = ""  # код из providers.PROVIDERS, если вход знает его точно
 
 
 class ToolError(Exception):
@@ -69,6 +71,7 @@ class Core:
             spec = self._tools.get(name)
             if spec is None:
                 raise ToolError("unknown_tool", "Такого инструмента нет.")
+            self._check_provider(caller)
             if self._settings.read_only and not spec.read_only:
                 raise ToolError("read_only_mode", "Включён режим «только чтение»: инструменты записи отключены.")
             problems = sorted(Draft202012Validator(spec.input_schema).iter_errors(arguments), key=lambda e: list(e.path))
@@ -96,6 +99,7 @@ class Core:
                 client=caller.client,
                 client_version=caller.client_version,
                 model=caller.model,
+                provider=caller.provider or provider_of_client(caller.client, dict(self._settings.client_providers)),
                 user=caller.user,
                 tool=name[:64],
                 arguments=arguments,
@@ -103,6 +107,16 @@ class Core:
                 duration_ms=int((time.monotonic() - started) * 1000),
                 error=error,
             )
+
+    def _check_provider(self, caller: Caller) -> None:
+        """Список разрешённых ИИ-провайдеров. Служебные входы (check, test) данные модели не отдают."""
+        allowed = self._settings.allowed_providers
+        if not allowed or caller.entry in ("check", "test"):
+            return
+        provider = caller.provider or provider_of_client(caller.client, dict(self._settings.client_providers))
+        if provider not in allowed:
+            title = PROVIDERS[provider][0] if provider else f"клиент «{caller.client[:60]}», провайдер неизвестен"
+            raise ToolError("provider_not_allowed", f"Настройки компании не разрешают отправлять данные: {title}.")
 
     async def _tool_get_info(self, arguments: dict[str, Any], caller: Caller) -> dict[str, Any]:
         raw = await self._onec.call("get_info", {}, _meta(caller))

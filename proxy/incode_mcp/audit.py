@@ -2,7 +2,7 @@
 
 Формат: по одной строке JSON на вызов. Секреты в журнал не попадают: пишутся только
 аргументы инструмента (обрезанные) и сведения о вызывающем.
-Журнал с просмотром из 1С появится в срезе 5.
+Тот же вызов записан в журнале регистрации 1С, событие IncodeMCP.Вызов.
 """
 from __future__ import annotations
 
@@ -29,6 +29,7 @@ class AuditLog:
         client: str,
         client_version: str,
         model: str,
+        provider: str = "",
         user: str,
         tool: str,
         arguments: dict[str, Any],
@@ -45,6 +46,7 @@ class AuditLog:
             "client": client,
             "client_version": client_version,
             "model": model,
+            "provider": provider,
             "user": user,
             "tool": tool,
             "params": params,

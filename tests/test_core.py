@@ -122,3 +122,24 @@ async def test_1c_gets_caller_meta(make_core, fake):
 )
 def test_normalize_compatibility(raw, expected):
     assert normalize_compatibility(raw) == expected
+
+
+@pytest.mark.parametrize(
+    ("client", "allowed", "passes"),
+    [
+        ("claude-code", {"anthropic"}, True),
+        ("claude-code", {"local"}, False),
+        ("gemini-cli-mcp-client", {"google"}, True),
+        ("lm-studio", {"local"}, True),
+        ("неизвестный", {"anthropic", "local"}, False),
+        ("неизвестный", set(), True),
+    ],
+)
+async def test_allowed_providers_for_mcp_clients(make_core, fake, client, allowed, passes):
+    core = make_core(allowed_providers=frozenset(allowed), client_providers=(("lm-studio", "local"),))
+    if passes:
+        await core.call_tool("get_info", {}, Caller(entry="mcp-stdio", client=client))
+        return
+    with pytest.raises(ToolError) as info:
+        await core.call_tool("get_info", {}, Caller(entry="mcp-stdio", client=client))
+    assert info.value.code == "provider_not_allowed" and fake.requests == []

@@ -4,10 +4,16 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import Any
 from urllib.parse import urlsplit
+
+from .providers import PROVIDERS
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 MIN_HTTP_TOKEN_LENGTH = 32
+DEFAULT_MODELS = {"anthropic": "claude-opus-5-6", "deepseek": "deepseek-flash"}
+DEFAULT_BASE_URLS = {"openai": "https://api.openai.com/v1", "deepseek": "https://api.deepseek.com"}
+OWN_MODELS = ("anthropic", "openai", "deepseek", "local")
 
 
 class ConfigError(ValueError):
@@ -51,6 +57,13 @@ class Settings:
     http_token: str | None = field(default=None, repr=False)
     http_host: str = "127.0.0.1"
     http_port: int = 8765
+    allowed_providers: frozenset[str] = frozenset()
+    client_providers: tuple[tuple[str, str], ...] = ()
+    ai_provider: str = ""
+    ai_model: str = ""
+    ai_base_url: str = ""
+    ai_api_key: str = field(default="", repr=False)
+    ai_timeout: float = 120.0
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -90,6 +103,9 @@ class Settings:
         if query_timeout >= onec_timeout:
             raise ConfigError("IMCP_QUERY_TIMEOUT должен быть меньше IMCP_ONEC_TIMEOUT: иначе запрос в 1С не успеет остановиться")
 
+        allowed = _providers(env)
+        ai = _ai_settings(env, allowed)
+
         return cls(
             onec_url=url.rstrip("/"),
             onec_user=user,
@@ -106,7 +122,58 @@ class Settings:
             http_token=token,
             http_host=env.get("IMCP_HTTP_HOST", "127.0.0.1").strip() or "127.0.0.1",
             http_port=int(_number(env, "IMCP_HTTP_PORT", 8765, 1, 65535)),
+            allowed_providers=allowed,
+            client_providers=_client_providers(env),
+            **ai,
         )
+
+
+def _providers(env: Mapping[str, str]) -> frozenset[str]:
+    names = {name.strip().lower() for name in env.get("IMCP_ALLOWED_PROVIDERS", "").split(",") if name.strip()}
+    if names - set(PROVIDERS):
+        raise ConfigError("IMCP_ALLOWED_PROVIDERS: допустимы через запятую " + ", ".join(PROVIDERS))
+    return frozenset(names)
+
+
+def _client_providers(env: Mapping[str, str]) -> tuple[tuple[str, str], ...]:
+    pairs = []
+    for item in env.get("IMCP_CLIENT_PROVIDERS", "").split(","):
+        if not item.strip():
+            continue
+        client, _, provider = item.rpartition("=")
+        if not client.strip() or provider.strip().lower() not in PROVIDERS:
+            raise ConfigError("IMCP_CLIENT_PROVIDERS: нужен вид имя клиента=провайдер, через запятую")
+        pairs.append((client.strip().lower(), provider.strip().lower()))
+    return tuple(pairs)
+
+
+def _ai_settings(env: Mapping[str, str], allowed: frozenset[str]) -> dict[str, Any]:
+    """Модель для бота и команды ask. Не задана: бот отвечает только на готовые команды."""
+    provider = env.get("IMCP_AI_PROVIDER", "").strip().lower()
+    if not provider:
+        return {}
+    if provider not in OWN_MODELS:
+        raise ConfigError("IMCP_AI_PROVIDER: допустимы " + ", ".join(OWN_MODELS))
+    if allowed and provider not in allowed:
+        raise ConfigError("IMCP_AI_PROVIDER не входит в IMCP_ALLOWED_PROVIDERS")
+    model = env.get("IMCP_AI_MODEL", "").strip() or DEFAULT_MODELS.get(provider, "")
+    if not model:
+        raise ConfigError("Не задан IMCP_AI_MODEL: имя модели")
+    base_url = env.get("IMCP_AI_BASE_URL", "").strip() or DEFAULT_BASE_URLS.get(provider, "")
+    if provider == "local" and not base_url:
+        raise ConfigError("Для локальной модели задайте IMCP_AI_BASE_URL, например http://127.0.0.1:1234/v1")
+    if base_url and provider != "local" and urlsplit(base_url).scheme != "https":
+        raise ConfigError("IMCP_AI_BASE_URL должен начинаться с https://")
+    key = env.get("IMCP_AI_API_KEY", "").strip()
+    if not key and provider != "local":
+        raise ConfigError("Не задан IMCP_AI_API_KEY: ключ API модели")
+    return {
+        "ai_provider": provider,
+        "ai_model": model,
+        "ai_base_url": base_url,
+        "ai_api_key": key,
+        "ai_timeout": _number(env, "IMCP_AI_TIMEOUT", 120.0, 5.0, 900.0),
+    }
 
 
 def _flag(env: Mapping[str, str], name: str, default: bool) -> bool:
