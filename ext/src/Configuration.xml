@@ -52,7 +52,7 @@
 			<ScriptVariant>Russian</ScriptVariant>
 			<DefaultRoles/>
 			<Vendor>ОсОО «Инкод ТМ»</Vendor>
-			<Version>0.4.0</Version>
+			<Version>0.5.0</Version>
 			<DefaultLanguage>Language.Русский</DefaultLanguage>
 			<BriefInformation/>
 			<DetailedInformation/>
@@ -62,12 +62,18 @@
 		</Properties>
 		<ChildObjects>
 			<Language>Русский</Language>
+			<Subsystem>imcp_IncodeMCP</Subsystem>
 			<Role>imcp_ИспользованиеСервиса</Role>
+			<Role>imcp_Администратор</Role>
 			<CommonModule>imcp_Ядро</CommonModule>
 			<CommonModule>imcp_Метаданные</CommonModule>
 			<CommonModule>imcp_Запросы</CommonModule>
 			<CommonModule>imcp_Данные</CommonModule>
+			<CommonModule>imcp_Правила</CommonModule>
+			<CommonModule>imcp_Защита</CommonModule>
+			<CommonModule>imcp_ПоляПоПравилам</CommonModule>
 			<HTTPService>imcp_API</HTTPService>
+			<InformationRegister>imcp_Ограничения</InformationRegister>
 		</ChildObjects>
 	</Configuration>
 </MetaDataObject>

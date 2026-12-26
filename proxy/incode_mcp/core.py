@@ -17,6 +17,7 @@ from .audit import AuditLog
 from .config import Settings
 from .onec_client import OnecClient, OnecError
 from .limits import RateLimiter
+from .privacy import Anonymizer
 from .profiles import Profiles
 from .tools import TOOLS, ToolSpec
 
@@ -49,6 +50,7 @@ class Core:
         self._audit = audit
         self._tools: dict[str, ToolSpec] = dict(TOOLS)
         self._limiter = RateLimiter(settings.calls_per_minute)
+        self._anonymizer = Anonymizer() if settings.anonymize else None
 
     def list_tools(self) -> list[ToolSpec]:
         return list(self._tools.values())
@@ -145,7 +147,12 @@ class Core:
 
     async def _data_call(self, tool: str, arguments: dict[str, Any], caller: Caller) -> dict[str, Any]:
         """Инструменты, которые читают данные: таймаут запроса задают настройки, а не модель."""
-        return await self._onec.call(tool, {**arguments, "timeout": self._settings.query_timeout}, _meta(caller))
+        result = await self._onec.call(tool, {**arguments, "timeout": self._settings.query_timeout}, _meta(caller))
+        if self._anonymizer is not None:
+            result, hidden = self._anonymizer.clean_result(result)
+            if hidden:
+                result["anonymized"] = hidden
+        return result
 
 
 def count_rows(result: dict[str, Any]) -> int | None:

@@ -45,6 +45,7 @@ class Settings:
     calls_per_minute: int = 60
     max_response_bytes: int = 2_000_000
     read_only: bool = True
+    anonymize: bool = True
     audit_file: str | None = None
     profiles_dir: str | None = None
     http_token: str | None = field(default=None, repr=False)
@@ -99,6 +100,7 @@ class Settings:
             calls_per_minute=int(_number(env, "IMCP_CALLS_PER_MINUTE", 60, 0, 10_000)),
             max_response_bytes=int(_number(env, "IMCP_MAX_RESPONSE_BYTES", 2_000_000, 1_000, 50_000_000)),
             read_only=_flag(env, "IMCP_READ_ONLY", True),
+            anonymize=_flag(env, "IMCP_ANONYMIZE", True),
             audit_file=env.get("IMCP_AUDIT_FILE") or None,
             profiles_dir=env.get("IMCP_PROFILES_DIR") or None,
             http_token=token,

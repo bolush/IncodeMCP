@@ -17,4 +17,11 @@
 			<value>true</value>
 		</right>
 	</object>
+	<object>
+		<name>InformationRegister.imcp_Ограничения</name>
+		<right>
+			<name>Read</name>
+			<value>true</value>
+		</right>
+	</object>
 </Rights>

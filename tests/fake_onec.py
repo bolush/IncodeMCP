@@ -51,6 +51,7 @@ class FakeOnec:
         }
         self.requests: list[httpx2.Request] = []
         self.mode = "normal"  # normal | html | huge | redirect | timeout | down
+        self.rows: list[list[Any]] = [["Вымышленный контрагент", 100.5], ["Другой вымышленный", 7]]
         self.info: dict[str, Any] = json.loads(json.dumps(INFO))
 
     def transport(self) -> httpx2.MockTransport:
@@ -99,8 +100,8 @@ class FakeOnec:
             if tool == "run_query":
                 if "ОШИБКА" in arguments["query"]:
                     return _error(400, "query_error", "Ошибка в запросе: поле не найдено")
-                rows = [["Вымышленный контрагент", 100.5], ["Другой вымышленный", 7]][: arguments.get("limit", 200)]
-                return _ok({"columns": ["Контрагент", "Сумма"], "rows": rows, "row_count": len(rows), "truncated": len(rows) < 2})
+                rows = self.rows[: arguments.get("limit", 200)]
+                return _ok({"columns": ["Контрагент", "Сумма"], "rows": rows, "row_count": len(rows), "truncated": len(rows) < len(self.rows)})
             if tool == "find":
                 return _ok({"items": [{"object": "Справочник.Контрагенты", "ref": REF, "title": "Вымышленный контрагент"}], "truncated": False})
             if tool == "get_object":
