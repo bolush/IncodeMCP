@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Как ИИ работает с 1С</title>
+<meta name="claude:search" content="Схема для владельца бизнеса: как вопрос сотрудника проходит через ИИ, прокси MCP, HTTPS и расширение 1С к базе и возвращается ответом. Шаги можно листать кнопками. Ниже показано, где что установлено, что ИИ запрещено и что уже готово. Синяя шапка, белые блоки, схема сверху вниз.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Spectral:wght@500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#eceef8);--soft:light-dark(#eef0f6,#191b2b);--mute:light-dark(#5a5d6b,#a9adc2);--blue:light-dark(#1d2bd8,#8d97ff);--field:light-dark(#1d2bd8,#1a2399);--line:light-dark(#c9cddb,#3a3e58)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.in{max-width:1080px;margin:auto}
+h1,h2{font-family:Spectral,Georgia,serif;font-weight:600;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,5vw,50px)}h2{font-size:clamp(25px,3vw,34px);margin-bottom:22px}
+.top{background:var(--field);color:#fff}
+.top p{max-width:62ch;margin:14px 0 0;font-size:17px}
+.play{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:24px}
+button{font:600 16px Inter,sans-serif;min-height:44px;padding:0 20px;border-radius:6px;border:2px solid #fff;background:#fff;color:#1d2bd8;cursor:pointer}
+button.ghost{background:transparent;color:#fff}
+button:focus-visible{outline:3px solid #ffd84d;outline-offset:2px}
+#say{flex:1 1 320px;margin:0;font-size:17px;min-height:3.1em;display:flex;align-items:center}
+.zone{display:grid;grid-template-columns:180px minmax(0,1fr);gap:0 28px;padding:20px 0}
+.zone+.hop+.zone{border-top:0}
+.where{font-weight:700;color:var(--blue)}
+.where small{display:block;font-weight:400;color:var(--mute);font-size:14px;margin-top:2px}
+.node{background:var(--soft);border:2px solid transparent;border-radius:8px;padding:16px 20px}
+.node b{display:block;font-size:19px;line-height:1.3}
+.node.on{border-color:var(--blue);background:var(--bg)}
+.hop{display:grid;grid-template-columns:180px minmax(0,1fr);gap:0 28px}
+.hop div{grid-column:2;display:grid;grid-template-columns:1fr 1fr;gap:16px;font-size:15px;padding:0 20px}
+.hop span{display:flex;gap:10px;align-items:center;color:var(--mute);padding:2px 0}
+.hop svg{flex:none;width:18px;height:46px}
+.hop .on{color:var(--blue);font-weight:600}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:28px 48px}
+.two h3{margin:0 0 8px;font-size:19px}
+ul{margin:0;padding-left:20px}li{margin:7px 0}
+.grey{background:var(--soft)}
+.stop{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);border-top:1px solid var(--line);padding:13px 0;gap:4px 28px}
+.stop b{font-weight:600}
+.step{display:grid;grid-template-columns:150px minmax(0,1fr);gap:4px 24px;padding:12px 0;border-top:1px solid var(--line)}
+.step b{color:var(--mute);font-weight:600}.step.now b{color:var(--blue)}
+.note{color:var(--mute);font-size:14px;margin:18px 0 0}
+@media(max-width:640px){.zone,.hop{grid-template-columns:minmax(0,1fr)}.zone{gap:8px}.hop div{grid-column:1;padding:0 6px;font-size:14px}.stop,.step{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="in">
+  <h1>Как ИИ получает ответ из 1С</h1>
+  <p>ИИ никогда не входит в базу сам. Он задаёт вопрос посреднику, посредник спрашивает 1С, и 1С отвечает только тем, что разрешено.</p>
+  <div class="play">
+    <button id="next" type="button">Следующий шаг</button>
+    <button id="back" class="ghost" type="button">Назад</button>
+    <p id="say" aria-live="polite">Нажимайте «Следующий шаг», чтобы пройти путь вопроса и ответа.</p>
+  </div>
+</div></header>
+
+<main>
+<section class="band"><div class="in" id="map"></div></section>
+
+<section class="band grey"><div class="in">
+  <h2>Что где стоит</h2>
+  <div class="two">
+    <div><h3>Сейчас, пока мы разрабатываем</h3><ul>
+      <li>Прокси и веб-сервер IIS: на вашем компьютере, снаружи не видны.</li>
+      <li>Расширение: в тестовой базе на сервере 1С.</li>
+      <li>Связь с сервером: через ваш обычный VPN.</li>
+      <li>Ради этого в интернет ничего не открывали.</li></ul></div>
+    <div><h3>Потом, у клиента</h3><ul>
+      <li>Прокси и IIS: внутри сети клиента.</li>
+      <li>Расширение: в базе клиента, типовая конфигурация не меняется.</li>
+      <li>Сотрудник пишет в Claude, ChatGPT или Telegram-бот.</li>
+      <li>База из интернета напрямую не видна.</li></ul></div>
+  </div>
+</div></section>
+
+<section class="band"><div class="in">
+  <h2>Кто остановит, если что-то не так</h2>
+  <div id="stops"></div>
+</div></section>
+
+<section class="band grey"><div class="in">
+  <h2>Что уже есть и что впереди</h2>
+  <div id="plan"></div>
+  <p class="note">Вопрос и суммы на схеме вымышлены. Первым ИИ сможет получить только сведения о базе: название, версию, платформу.</p>
+</div></section>
+</main>
+
+<script>
+{
+const zones=[
+ ['Сотрудник','где угодно','Человек пишет обычными словами','«Сколько нам должен покупатель Ромашка?»'],
+ ['ИИ','интернет','Claude, ChatGPT, Gemini, DeepSeek','Понимает вопрос и выбирает нужный инструмент, например «долги».'],
+ ['Наш прокси','внутри сети','Incode MCP, посредник','Говорит с ИИ на языке MCP. Проверяет, кто спрашивает, запрещает запись, ведёт журнал.'],
+ ['Веб-сервер','внутри сети','IIS с HTTPS','Принимает запрос по HTTPS и передаёт его серверу 1С.'],
+ ['База 1С','сервер 1С','Расширение IncodeMCP','Проверяет пароль и роль, читает данные с правами этого пользователя 1С.']];
+const hops=[['вопрос','ответ словами'],['вызов инструмента','результат'],['запрос по HTTPS','ответ'],['запрос к расширению','только разрешённые данные']];
+const steps=[
+ [0,'','Сотрудник пишет вопрос в чат.'],
+ [1,'d0','ИИ понял вопрос и решил, какой инструмент вызвать.'],
+ [2,'d1','Прокси проверил, что это разрешённый клиент и что инструмент только читает.'],
+ [3,'d2','Запрос пошёл в 1С по HTTPS. Пароль 1С знает прокси, ИИ его не видит.'],
+ [4,'d3','Расширение проверило пользователя и прочитало данные с его правами.'],
+ [3,'u3','1С вернула только то, что этому пользователю можно видеть.'],
+ [2,'u2','Прокси записал в журнал, кто и что спросил.'],
+ [1,'u1','ИИ получил цифры и превратил их в понятный ответ.'],
+ [0,'u0','Сотрудник читает: «Ромашка должна 120 000 сом».']];
+const arrow=up=>`<svg viewBox="0 0 18 46" aria-hidden="true"><path d="M9 ${up?44:2}V${up?8:38}M3 ${up?14:32}l6 ${up?-7:7}l6 ${up?7:-7}" fill="none" stroke="currentColor" stroke-width="2"/></svg>`;
+map.innerHTML=zones.map((z,i)=>`<div class="zone"><div class="where">${z[0]}<small>${z[1]}</small></div><div class="node" data-n="${i}"><b>${z[2]}</b>${z[3]}</div></div>`+(hops[i]?`<div class="hop"><div><span data-h="d${i}">${arrow(0)}${hops[i][0]}</span><span data-h="u${i}">${arrow(1)}${hops[i][1]}</span></div></div>`:'')).join('');
+stops.innerHTML=[
+ ['Чужая программа обратилась к прокси','Прокси не пустит без секретного ключа.'],
+ ['ИИ попробовал изменить или удалить данные','В первой версии таких инструментов нет, прокси отклонит.'],
+ ['Запрос пришёл без HTTPS','Расширение откажет.'],
+ ['Пользователь 1С без пароля или без нужной роли','Доступ закрыт.'],
+ ['Сотрудник спросил то, что ему видеть нельзя','1С применит его права. Чёрный список и скрытие личных данных добавим позже.']
+].map(r=>`<div class="stop"><b>${r[0]}</b><span>${r[1]}</span></div>`).join('');
+plan.innerHTML=[
+ ['now','Сейчас','Каркас: расширение уже в тестовой базе, прокси готов, подключаем HTTPS.'],
+ ['','Дальше','Список справочников и документов, запросы, поиск, остатки и долги.'],
+ ['','Потом','Чёрный список, скрытие личных данных, журнал в 1С, готовые отчёты.'],
+ ['','В конце','Telegram-бот, подключение ChatGPT и других ИИ, установка у клиента.']
+].map(r=>`<div class="step ${r[0]}"><b>${r[1]}</b><span>${r[2]}</span></div>`).join('');
+let at=-1;
+const show=()=>{
+ document.querySelectorAll('.on').forEach(e=>e.classList.remove('on'));
+ if(at<0){say.textContent='Нажимайте «Следующий шаг», чтобы пройти путь вопроса и ответа.';return}
+ const [n,h,t]=steps[at];
+ document.querySelector(`[data-n="${n}"]`).classList.add('on');
+ if(h)document.querySelector(`[data-h="${h}"]`).classList.add('on');
+ say.textContent=`Шаг ${at+1} из ${steps.length}. ${t}`;
+ next.textContent=at===steps.length-1?'Сначала':'Следующий шаг';
+};
+next.onclick=()=>{at=at===steps.length-1?0:at+1;show()};
+back.onclick=()=>{at=Math.max(-1,at-1);next.textContent='Следующий шаг';show()};
+}
+</script>
+</body>
+</html>
