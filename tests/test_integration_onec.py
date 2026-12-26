@@ -126,3 +126,61 @@ async def test_describe_unknown_object(live_settings, name):
     with pytest.raises(ToolError) as info:
         await core_for(live_settings).call_tool("describe_object", {"object": name}, CALLER)
     assert info.value.code == "object_not_found"
+
+
+# Запросы ниже не зависят от данных учёта: строки собираются прямо в запросе.
+DIGITS = " ОБЪЕДИНИТЬ ВСЕ ".join(f"ВЫБРАТЬ {n}" + (" КАК Ч ПОМЕСТИТЬ Ц" if n == 0 else "") for n in range(10))
+
+
+def cross(count: int) -> str:
+    return ", ".join(f"Ц КАК А{n}" for n in range(1, count + 1))
+
+
+async def query(settings, text, **arguments):
+    return await core_for(settings).call_tool("run_query", {"query": text, **arguments}, CALLER)
+
+
+async def test_query_default_and_maximum_limit(live_settings):
+    text = f"{DIGITS}; ВЫБРАТЬ А1.Ч КАК Ч ИЗ {cross(4)}"
+    default = await query(live_settings, text)
+    assert default["row_count"] == 200 and default["truncated"] is True
+    maximum = await query(live_settings, text, limit=5000)
+    assert maximum["row_count"] == 1000 and maximum["truncated"] is True
+
+
+async def test_query_limit_does_not_break_totals_and_unions(live_settings):
+    totals = await query(live_settings, f"{DIGITS}; ВЫБРАТЬ А1.Ч КАК К, 1 КАК Н ИЗ {cross(3)} ИТОГИ СУММА(Н) ПО ОБЩИЕ", limit=2)
+    assert totals["rows"][0] == [None, 1000, "общий итог"]
+    union = await query(live_settings, f"{DIGITS}; ВЫБРАТЬ А.Ч КАК Ч ИЗ Ц КАК А ОБЪЕДИНИТЬ ВСЕ ВЫБРАТЬ 99 УПОРЯДОЧИТЬ ПО Ч УБЫВ", limit=1)
+    assert union["rows"] == [[99]] and union["truncated"] is True
+
+
+async def test_heavy_query_is_stopped(live_settings):
+    text = f"{DIGITS}; ВЫБРАТЬ СУММА(А1.Ч * А2.Ч + А3.Ч * А4.Ч + А5.Ч * А6.Ч + А7.Ч * А8.Ч) КАК Итог ИЗ {cross(8)}"
+    with pytest.raises(ToolError) as info:
+        await query(replace(live_settings, query_timeout=1), text)
+    assert info.value.code == "query_timeout"
+
+
+async def test_query_parameters(live_settings):
+    text = "ВЫБРАТЬ &Число КАК Число, ГОД(&Дата) КАК Год, &Текст КАК Текст, &Признак КАК Признак"
+    values = '{"Число": 5, "Дата": "2026-12-26", "Текст": {"string": "2026-01-01"}, "Признак": true}'
+    assert (await query(live_settings, text, parameters=values))["rows"] == [[5, 2026, "2026-01-01", True]]
+
+
+@pytest.mark.parametrize(
+    ("text", "arguments", "code"),
+    [
+        ("ВЫБРАТЬ &Дата КАК Дата", {}, "invalid_parameters"),
+        ("ВЫБРАТЬ &Дата КАК Дата", {"parameters": "[1]"}, "invalid_parameters"),
+        ("ВЫБРАТЬ &С КАК С", {"parameters": '{"С": "Справочник.НетТакого:00000000-0000-0000-0000-000000000001"}'}, "invalid_parameters"),
+        ("ВЫБРАТЬ Т.Ссылка КАК С ИЗ Справочник.НетТакогоСправочника КАК Т", {}, "query_error"),
+        ("УДАЛИТЬ ИЗ Справочник.Валюты", {}, "query_error"),
+        ("ВЫБРАТЬ 1 КАК Ч ПОМЕСТИТЬ ВТ", {}, "query_error"),
+        ("   ", {}, "invalid_arguments"),
+    ],
+)
+async def test_bad_queries_are_rejected(live_settings, text, arguments, code):
+    with pytest.raises(ToolError) as info:
+        await query(live_settings, text, **arguments)
+    assert info.value.code == code

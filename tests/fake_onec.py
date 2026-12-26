@@ -94,6 +94,11 @@ class FakeOnec:
                     if item["object"].lower() == arguments["object"].strip().lower():
                         return _ok({**item, "attributes": [], "query_tables": [item["object"]]})
                 return _error(400, "object_not_found", "Объект не найден или нет права на чтение.")
+            if tool == "run_query":
+                if "ОШИБКА" in arguments["query"]:
+                    return _error(400, "query_error", "Ошибка в запросе: поле не найдено")
+                rows = [["Вымышленный контрагент", 100.5], ["Другой вымышленный", 7]][: arguments.get("limit", 200)]
+                return _ok({"columns": ["Контрагент", "Сумма"], "rows": rows, "row_count": len(rows), "truncated": len(rows) < 2})
             return _error(404, "unknown_tool", "Неизвестный инструмент: " + tool)
         return httpx2.Response(404)
 

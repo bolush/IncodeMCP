@@ -41,6 +41,8 @@ class Settings:
     onec_password: str = field(repr=False)
     onec_ca_file: str | None = None
     onec_timeout: float = 30.0
+    query_timeout: int = 20
+    calls_per_minute: int = 60
     max_response_bytes: int = 2_000_000
     read_only: bool = True
     audit_file: str | None = None
@@ -82,12 +84,19 @@ class Settings:
         if token is not None and len(token) < MIN_HTTP_TOKEN_LENGTH:
             raise ConfigError(f"IMCP_HTTP_TOKEN короче {MIN_HTTP_TOKEN_LENGTH} символов")
 
+        onec_timeout = _number(env, "IMCP_ONEC_TIMEOUT", 30.0, 1.0, 300.0)
+        query_timeout = int(_number(env, "IMCP_QUERY_TIMEOUT", min(20, max(1, onec_timeout - 5)), 1, 120))
+        if query_timeout >= onec_timeout:
+            raise ConfigError("IMCP_QUERY_TIMEOUT должен быть меньше IMCP_ONEC_TIMEOUT: иначе запрос в 1С не успеет остановиться")
+
         return cls(
             onec_url=url.rstrip("/"),
             onec_user=user,
             onec_password=password,
             onec_ca_file=env.get("IMCP_ONEC_CA_FILE") or None,
-            onec_timeout=_number(env, "IMCP_ONEC_TIMEOUT", 30.0, 1.0, 300.0),
+            onec_timeout=onec_timeout,
+            query_timeout=query_timeout,
+            calls_per_minute=int(_number(env, "IMCP_CALLS_PER_MINUTE", 60, 0, 10_000)),
             max_response_bytes=int(_number(env, "IMCP_MAX_RESPONSE_BYTES", 2_000_000, 1_000, 50_000_000)),
             read_only=_flag(env, "IMCP_READ_ONLY", True),
             audit_file=env.get("IMCP_AUDIT_FILE") or None,

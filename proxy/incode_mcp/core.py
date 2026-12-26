@@ -16,6 +16,7 @@ from . import __version__
 from .audit import AuditLog
 from .config import Settings
 from .onec_client import OnecClient, OnecError
+from .limits import RateLimiter
 from .profiles import Profiles
 from .tools import TOOLS, ToolSpec
 
@@ -47,6 +48,7 @@ class Core:
         self._profiles = profiles
         self._audit = audit
         self._tools: dict[str, ToolSpec] = dict(TOOLS)
+        self._limiter = RateLimiter(settings.calls_per_minute)
 
     def list_tools(self) -> list[ToolSpec]:
         return list(self._tools.values())
@@ -65,6 +67,9 @@ class Core:
             problems = sorted(Draft202012Validator(spec.input_schema).iter_errors(arguments), key=lambda e: list(e.path))
             if problems:
                 raise ToolError("invalid_arguments", "Неверные параметры: " + problems[0].message[:200])
+            wait = self._limiter.acquire(caller.user or f"{caller.entry}/{caller.client}")
+            if wait:
+                raise ToolError("rate_limited", f"Слишком много вызовов подряд. Повтори через {wait} с.")
             handler = getattr(self, "_tool_" + name)
             try:
                 result = await handler(arguments, caller)
@@ -125,6 +130,9 @@ class Core:
 
     async def _tool_describe_object(self, arguments: dict[str, Any], caller: Caller) -> dict[str, Any]:
         return await self._onec.call("describe_object", arguments, _meta(caller))
+
+    async def _tool_run_query(self, arguments: dict[str, Any], caller: Caller) -> dict[str, Any]:
+        return await self._onec.call("run_query", {**arguments, "timeout": self._settings.query_timeout}, _meta(caller))
 
 
 def count_rows(result: dict[str, Any]) -> int | None:
