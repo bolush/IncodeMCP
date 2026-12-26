@@ -7,6 +7,7 @@ from collections import defaultdict, deque
 from collections.abc import Callable
 
 WINDOW_SECONDS = 60.0
+MAX_KEYS = 10_000  # больше: забываем тех, кто давно не обращался
 
 
 class RateLimiter:
@@ -21,6 +22,9 @@ class RateLimiter:
         if self._limit <= 0:
             return 0
         now = self._clock()
+        if len(self._calls) > MAX_KEYS:
+            for old in [name for name, seen in self._calls.items() if not seen or now - seen[-1] >= self._window]:
+                del self._calls[old]
         calls = self._calls[key]
         while calls and now - calls[0] >= self._window:
             calls.popleft()

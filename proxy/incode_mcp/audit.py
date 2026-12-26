@@ -41,7 +41,7 @@ class AuditLog:
         if len(params) > MAX_PARAMS_CHARS:
             params = params[:MAX_PARAMS_CHARS] + "...(обрезано)"
         record = {
-            "ts": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+            "ts": _now(),
             "entry": entry,
             "client": client,
             "client_version": client_version,
@@ -54,8 +54,19 @@ class AuditLog:
             "duration_ms": duration_ms,
             "error": error,
         }
+        self._append(record)
+        return record
+
+    def event(self, entry: str, event: str, **details: Any) -> None:
+        """Событие входа, а не вызов инструмента: подключение, отказ, отзыв. Кодов и токенов здесь быть не должно."""
+        self._append({"ts": _now(), "entry": entry, "event": event, **details})
+
+    def _append(self, record: dict[str, Any]) -> None:
         if self._path is not None:
             line = json.dumps(record, ensure_ascii=False)
             with self._lock, self._path.open("a", encoding="utf-8") as stream:
                 stream.write(line + "\n")
-        return record
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")

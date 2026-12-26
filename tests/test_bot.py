@@ -21,15 +21,9 @@ from incode_mcp.config import ConfigError
 from incode_mcp.core import Core
 from incode_mcp.llm import build_model
 from incode_mcp.onec_client import OnecClient
-from incode_mcp.passthrough import TokenSigner, create_keys
 from incode_mcp.profiles import Profiles
 
 ME, OTHER = 501, 502
-
-
-@pytest.fixture(scope="session")
-def keys(tmp_path_factory):
-    return create_keys(tmp_path_factory.mktemp("keys"))
 
 
 @pytest.fixture
@@ -38,16 +32,8 @@ def telegram() -> FakeTelegram:
 
 
 @pytest.fixture
-def make_bot(fake, settings, telegram, keys):
+def make_bot(fake, settings, telegram, signer):
     fake.info["configuration"]["version"] = "3.6.3.37"
-    fake.public_key = keys[1].read_text()
-    from cryptography import x509
-    from cryptography.hazmat.primitives import serialization
-
-    certificate = x509.load_pem_x509_certificate(keys[1].read_bytes())
-    fake.public_key = certificate.public_key().public_bytes(
-        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
-    ).decode()
 
     def _make(llm: FakeLLM | None = None, clock=None, per_minute: int = 100, per_day: int = 1000, **overrides) -> Bot:
         common = replace(settings, **overrides)
@@ -55,7 +41,7 @@ def make_bot(fake, settings, telegram, keys):
         if llm is not None:
             common = replace(common, ai_provider="deepseek", ai_model="deepseek-flash", ai_base_url="https://llm.test", ai_api_key="k")
             model = build_model(common, transport=llm.transport())
-        onec = OnecClient(common, transport=fake.transport(), signer=TokenSigner.from_file(str(keys[0]), "incode-mcp", "imcp"))
+        onec = OnecClient(common, transport=fake.transport(), signer=signer)
         audit = AuditLog(common.audit_file)
         core = Core(common, onec, Profiles.load(None), audit)
         own = BotSettings(token=TOKEN, per_minute=per_minute, per_day=per_day)

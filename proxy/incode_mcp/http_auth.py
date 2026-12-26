@@ -1,6 +1,6 @@
 """Проверка токена в заголовке Authorization для транспорта streamable HTTP.
 
-OAuth 2 для шлюза с публичным адресом появится в срезе 9. Здесь статический токен
+OAuth 2 для клиентов с публичным адресом: см. gateway. Здесь статический токен
 для клиентов во внутренней сети (Claude Code, Gemini CLI, LM Studio, Open WebUI).
 """
 from __future__ import annotations

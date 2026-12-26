@@ -21,11 +21,12 @@ from .audit import AuditLog
 from .config import ConfigError, Settings, read_env_file
 from .core import Caller, Core, ToolError
 from .onec_client import OnecClient, OnecError
+from .passthrough import TokenSigner
 from .profiles import Profiles
 
 
-def build_core(settings: Settings) -> tuple[Core, OnecClient]:
-    onec = OnecClient(settings)
+def build_core(settings: Settings, signer: TokenSigner | None = None) -> tuple[Core, OnecClient]:
+    onec = OnecClient(settings, signer=signer)
     core = Core(settings, onec, Profiles.load(settings.profiles_dir), AuditLog(settings.audit_file))
     return core, onec
 

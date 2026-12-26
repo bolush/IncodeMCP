@@ -15,6 +15,7 @@ from incode_mcp.audit import AuditLog  # noqa: E402
 from incode_mcp.config import Settings  # noqa: E402
 from incode_mcp.core import Core  # noqa: E402
 from incode_mcp.onec_client import OnecClient  # noqa: E402
+from incode_mcp.passthrough import TokenSigner, create_keys  # noqa: E402
 from incode_mcp.profiles import Profiles  # noqa: E402
 
 
@@ -33,11 +34,29 @@ def settings(tmp_path: Path) -> Settings:
     )
 
 
+@pytest.fixture(scope="session")
+def keys(tmp_path_factory) -> tuple[Path, Path]:
+    return create_keys(tmp_path_factory.mktemp("keys"))
+
+
+@pytest.fixture
+def signer(fake: FakeOnec, keys) -> TokenSigner:
+    """Вход от имени сотрудника: имитация 1С доверяет сертификату, подпись у нас."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import serialization
+
+    certificate = x509.load_pem_x509_certificate(keys[1].read_bytes())
+    fake.public_key = certificate.public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    ).decode()
+    return TokenSigner.from_file(str(keys[0]), "incode-mcp", "imcp")
+
+
 @pytest.fixture
 def make_core(fake: FakeOnec, settings: Settings):
-    def _make(**overrides) -> Core:
+    def _make(signer: TokenSigner | None = None, **overrides) -> Core:
         current = replace(settings, **overrides)
-        onec = OnecClient(current, transport=fake.transport())
+        onec = OnecClient(current, transport=fake.transport(), signer=signer)
         return Core(current, onec, Profiles.load(None), AuditLog(current.audit_file))
 
     return _make

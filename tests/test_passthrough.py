@@ -10,11 +10,6 @@ from incode_mcp.onec_client import OnecClient, OnecError
 from incode_mcp.passthrough import SigningKeyError, TokenSigner, create_keys, vrd_block
 
 
-@pytest.fixture(scope="module")
-def keys(tmp_path_factory):
-    return create_keys(tmp_path_factory.mktemp("keys"))
-
-
 def test_token(keys):
     header = TokenSigner(keys[0].read_text(), "incode-mcp", "imcp", clock=lambda: 1_000_000.0).authorization("Вымышлев Иван")
     # Ровно это начало проверяет расширение (imcp_Ядро.ОтказПоТокену): менять только вместе.

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from typing import Any
 
 from mcp import types
@@ -19,7 +20,10 @@ SERVER_NAME = "incode-mcp-1c"
 CLIENT_INFO_META_KEY = "io.modelcontextprotocol/clientInfo"
 
 
-def build_server(core: Core, entry: str) -> Server[Any]:
+def build_server(core: Core, entry: str, identify: Callable[[Any, str], Caller] | None = None) -> Server[Any]:
+    """identify: кто звонит. По умолчанию клиент называет себя сам, шлюз берёт это из токена."""
+    identify = identify or caller_from_context
+
     async def on_list_tools(ctx: Any, params: Any) -> types.ListToolsResult:
         return types.ListToolsResult(
             tools=[
@@ -42,7 +46,7 @@ def build_server(core: Core, entry: str) -> Server[Any]:
 
     async def on_call_tool(ctx: Any, params: types.CallToolRequestParams) -> types.CallToolResult:
         try:
-            result = await core.call_tool(params.name, params.arguments or {}, caller_from_context(ctx, entry))
+            result = await core.call_tool(params.name, params.arguments or {}, identify(ctx, entry))
         except ToolError as exc:
             return types.CallToolResult(
                 content=[types.TextContent(type="text", text=f"Ошибка [{exc.code}]: {exc.message}")],
