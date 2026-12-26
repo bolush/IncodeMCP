@@ -5,6 +5,7 @@
 
     python tools/stand_users.py create <сервер> <база> <администратор>
     python tools/stand_users.py delete <сервер> <база> <администратор>
+    python tools/stand_users.py grant  <сервер> <база> <администратор> <роль>
 
 create:
     imcp_test    с паролем и ролью imcp_ИспользованиеСервиса (положительные тесты)
@@ -13,6 +14,9 @@ create:
   репозитория (в git не попадает). На экран пароли не выводятся.
 delete:
     удаляет обоих пользователей (откат).
+grant:
+    добавляет пользователю imcp_test роль конфигурации на чтение данных, пароль не меняется.
+    На стенде: ТолькоПросмотр. Роли с правом «Администрирование» скрипт не выдаёт.
 
 Пароль администратора берётся из переменной окружения ONEC_PWD (по умолчанию пустой).
 Данные базы (справочники, документы) скрипт не читает и не меняет.
@@ -79,6 +83,20 @@ def upsert(conn, name: str, password: str, roles: list[str]) -> str:
     return action
 
 
+def grant(conn, name: str, role_name: str) -> str:
+    user = call(conn.InfoBaseUsers, "FindByName", name)
+    role = call(conn.Metadata.Roles, "Find", role_name)
+    if user is None or role is None:
+        raise SystemExit("Не найден пользователь или роль")
+    if call(conn, "AccessRight", "Administration", conn.Metadata, role):
+        raise SystemExit("Роль даёт право «Администрирование»: тестовому пользователю она не нужна")
+    if call(user.Roles, "Contains", role):
+        return f"роль {role_name} уже есть"
+    call(user.Roles, "Add", role)
+    call(user, "Write")
+    return f"добавлена роль {role_name}"
+
+
 def delete(conn, name: str) -> str:
     user = call(conn.InfoBaseUsers, "FindByName", name)
     if user is None:
@@ -88,7 +106,7 @@ def delete(conn, name: str) -> str:
 
 
 def main() -> int:
-    if len(sys.argv) != 5 or sys.argv[1] not in ("create", "delete"):
+    if len(sys.argv) != {"create": 5, "delete": 5, "grant": 6}.get(sys.argv[1] if len(sys.argv) > 1 else "", -1):
         print(__doc__)
         return 2
     action, srv, ref, admin = sys.argv[1:5]
@@ -109,6 +127,8 @@ def main() -> int:
                 "IMCP_ONEC_USER": TEST_USER, "IMCP_ONEC_PASSWORD": test_password,
             })
             print(f"Пароли записаны в {ENV_FILE.name} (на экран не выводятся)")
+        elif action == "grant":
+            print(TEST_USER, grant(conn, TEST_USER, sys.argv[5]))
         else:
             print(TEST_USER, delete(conn, TEST_USER))
             print(NOROLE_USER, delete(conn, NOROLE_USER))

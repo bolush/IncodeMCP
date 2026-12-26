@@ -48,7 +48,7 @@ def build_server(core: Core, entry: str) -> Server[Any]:
                 content=[types.TextContent(type="text", text=f"Ошибка [{exc.code}]: {exc.message}")],
                 is_error=True,
             )
-        text = json.dumps(result, ensure_ascii=False, indent=2)
+        text = json.dumps(result, ensure_ascii=False, separators=(",", ":"))
         return types.CallToolResult(content=[types.TextContent(type="text", text=text)])
 
     return Server(

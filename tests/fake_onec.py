@@ -33,6 +33,13 @@ INFO: dict[str, Any] = {
 }
 
 
+OBJECTS: list[dict[str, str]] = [
+    {"object": "Справочник.Контрагенты", "title": "Контрагенты", "kind": "catalog"},
+    {"object": "Справочник.ДоговорыКонтрагентов", "title": "Договоры", "kind": "catalog"},
+    {"object": "Документ.РеализацияТоваровУслуг", "title": "Реализация (акт, накладная)", "kind": "document"},
+]
+
+
 class FakeOnec:
     def __init__(self) -> None:
         self.users: dict[str, dict[str, Any]] = {
@@ -79,6 +86,14 @@ class FakeOnec:
                 result = dict(self.info)
                 result["user"] = {"name": user, "is_admin": account["admin"]}
                 return _ok(result)
+            arguments = json.loads(request.content)["arguments"]
+            if tool == "list_objects":
+                return _ok(_list_objects(arguments))
+            if tool == "describe_object":
+                for item in OBJECTS:
+                    if item["object"].lower() == arguments["object"].strip().lower():
+                        return _ok({**item, "attributes": [], "query_tables": [item["object"]]})
+                return _error(400, "object_not_found", "Объект не найден или нет права на чтение.")
             return _error(404, "unknown_tool", "Неизвестный инструмент: " + tool)
         return httpx2.Response(404)
 
@@ -94,6 +109,21 @@ class FakeOnec:
         if account is None or account["password"] != password:
             return None
         return user
+
+
+def _list_objects(arguments: dict[str, Any]) -> dict[str, Any]:
+    kind = arguments.get("kind", "any")
+    words = arguments.get("filter", "").lower().split()
+    found = [
+        item
+        for item in OBJECTS
+        if kind in ("any", item["kind"]) and all(word in (item["object"] + " " + item["title"]).lower() for word in words)
+    ]
+    only_count = kind == "any" and not words
+    offset, limit = arguments.get("offset", 0), arguments.get("limit", 50)
+    page = [] if only_count else found[offset : offset + limit]
+    kinds = [{"kind": k, "title": k, "count": sum(i["kind"] == k for i in found)} for k in sorted({i["kind"] for i in found})]
+    return {"total": len(found), "kinds": kinds, "objects": page, "has_more": not only_count and len(found) > offset + len(page)}
 
 
 def _ok(result: dict[str, Any]) -> httpx2.Response:

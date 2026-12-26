@@ -96,3 +96,33 @@ async def test_user_without_password_gives_no_data(live_settings):
     with pytest.raises(OnecError) as info:
         await OnecClient(settings).call("get_info", {})
     assert info.value.code in ("password_required", "forbidden", "auth_failed")
+
+
+async def test_list_objects(live_settings):
+    core = core_for(live_settings)
+    summary = await core.call_tool("list_objects", {}, CALLER)
+    assert summary["objects"] == [] and summary["total"] > 0
+    assert summary["total"] == sum(kind["count"] for kind in summary["kinds"])
+
+    page = await core.call_tool("list_objects", {"kind": "catalog", "limit": 2}, CALLER)
+    assert len(page["objects"]) == 2 and page["has_more"] is True
+    following = await core.call_tool("list_objects", {"kind": "catalog", "limit": 2, "offset": 2}, CALLER)
+    assert not {item["object"] for item in page["objects"]} & {item["object"] for item in following["objects"]}
+
+
+async def test_describe_one_object_of_every_kind(live_settings):
+    core = core_for(live_settings)
+    summary = await core.call_tool("list_objects", {}, CALLER)
+    for kind in summary["kinds"]:
+        page = await core.call_tool("list_objects", {"kind": kind["kind"], "limit": 1}, CALLER)
+        name = page["objects"][0]["object"]
+        described = await core.call_tool("describe_object", {"object": name.upper()}, CALLER)
+        assert described["object"] == name
+        assert described["kind"] == kind["kind"]
+
+
+@pytest.mark.parametrize("name", ["Справочник.НетТакогоОбъекта", "Справочник", "ОбщийМодуль.imcp_Ядро", "Справочник.А.Б", ""])
+async def test_describe_unknown_object(live_settings, name):
+    with pytest.raises(ToolError) as info:
+        await core_for(live_settings).call_tool("describe_object", {"object": name}, CALLER)
+    assert info.value.code == "object_not_found"

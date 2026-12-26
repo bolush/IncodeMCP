@@ -55,6 +55,7 @@ class Core:
         arguments = arguments or {}
         started = time.monotonic()
         error: str | None = None
+        rows: int | None = None
         try:
             spec = self._tools.get(name)
             if spec is None:
@@ -66,7 +67,9 @@ class Core:
                 raise ToolError("invalid_arguments", "Неверные параметры: " + problems[0].message[:200])
             handler = getattr(self, "_tool_" + name)
             try:
-                return await handler(arguments, caller)
+                result = await handler(arguments, caller)
+                rows = count_rows(result)
+                return result
             except OnecError as exc:
                 raise ToolError(exc.code, exc.message) from None
         except ToolError as exc:
@@ -84,7 +87,7 @@ class Core:
                 user=caller.user,
                 tool=name[:64],
                 arguments=arguments,
-                rows=None,
+                rows=rows,
                 duration_ms=int((time.monotonic() - started) * 1000),
                 error=error,
             )
@@ -116,6 +119,20 @@ class Core:
                 "api_version": str(raw.get("api_version", "")),
             },
         }
+
+    async def _tool_list_objects(self, arguments: dict[str, Any], caller: Caller) -> dict[str, Any]:
+        return await self._onec.call("list_objects", arguments, _meta(caller))
+
+    async def _tool_describe_object(self, arguments: dict[str, Any], caller: Caller) -> dict[str, Any]:
+        return await self._onec.call("describe_object", arguments, _meta(caller))
+
+
+def count_rows(result: dict[str, Any]) -> int | None:
+    """Число строк данных в ответе: для журнала."""
+    for key in ("rows", "objects", "items"):
+        if isinstance(result.get(key), list):
+            return len(result[key])
+    return None
 
 
 def _meta(caller: Caller) -> dict[str, str]:

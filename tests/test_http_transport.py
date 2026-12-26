@@ -11,6 +11,7 @@ from mcp import Client, types
 
 from incode_mcp.http_auth import BearerTokenMiddleware
 from incode_mcp.mcp_server import build_server
+from incode_mcp.tools import TOOLS
 
 TOKEN = "вымышленный-токен-только-для-тестов-0123456789"
 
@@ -107,7 +108,7 @@ async def test_real_http_call_with_token(http_server, read_audit):
     info = types.Implementation(name="pytest-http-client", version="1.0")
     async with Client(http_server, client_info=info, auth=BearerAuth(TOKEN)) as client:
         tools = (await client.list_tools()).tools
-        assert [tool.name for tool in tools] == ["get_info"]
+        assert [tool.name for tool in tools] == list(TOOLS)
         result = await client.call_tool("get_info", {})
     assert result.is_error is not True
     payload = json.loads("".join(block.text for block in result.content))

@@ -5,6 +5,8 @@ from pathlib import Path
 
 from mcp import Client, StdioServerParameters, types
 
+from incode_mcp.tools import TOOLS
+
 PROXY_DIR = Path(__file__).resolve().parents[1] / "proxy"
 
 
@@ -29,7 +31,7 @@ async def test_stdio_server_starts_and_lists_tools():
     info = types.Implementation(name="pytest-stdio-client", version="1.0")
     async with Client(server_parameters(), client_info=info) as client:
         tools = (await client.list_tools()).tools
-        assert [tool.name for tool in tools] == ["get_info"]
+        assert [tool.name for tool in tools] == list(TOOLS)
         result = await client.call_tool("get_info", {})
     assert result.is_error is True
     text = "".join(block.text for block in result.content)
