@@ -202,6 +202,9 @@ async def test_empty_report(make_bot, telegram, fake):
     fake.rows = []
     await make_bot().handle(update("Нам должны"))
     assert telegram.texts[0].endswith("Данных нет.")
+    fake.info["record_level_access"] = True  # сотрудник мог просто не иметь прав
+    await make_bot().handle(update("Нам должны"))
+    assert telegram.texts[1].endswith("закрыты вашими правами в 1С.")
 
 
 async def test_buttons_depend_on_profile(make_bot, telegram, fake):

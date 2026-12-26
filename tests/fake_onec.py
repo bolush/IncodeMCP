@@ -127,7 +127,10 @@ class FakeOnec:
                 if "ОШИБКА" in arguments["query"]:
                     return _error(400, "query_error", "Ошибка в запросе: поле не найдено")
                 rows = self.rows[: arguments.get("limit", 200)]
-                return _ok({"columns": self.columns, "rows": rows, "row_count": len(rows), "truncated": len(rows) < len(self.rows)})
+                result = {"columns": self.columns, "rows": rows, "row_count": len(rows), "truncated": len(rows) < len(self.rows)}
+                if not rows and self.info.get("record_level_access"):
+                    result["access_note"] = "Пусто: данных нет или они скрыты правами."
+                return _ok(result)
             if tool == "find":
                 return _ok({"items": self.items, "truncated": False})
             if tool == "get_object":

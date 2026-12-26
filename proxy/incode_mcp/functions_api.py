@@ -38,6 +38,7 @@ STATUS = {
     "unavailable": 502,
     "auth_failed": 502,
     "forbidden": 502,
+    "user_not_configured": 502,
     "bad_response": 502,
     "internal_error": 500,
 }

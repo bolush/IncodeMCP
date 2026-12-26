@@ -134,20 +134,22 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         file_values = read_env_file(args.env_file) if args.env_file else {}
-        settings = Settings.from_env({**file_values, **os.environ})
+        return start(args.mode, args.question, Settings.from_env({**file_values, **os.environ}))
     except ConfigError as exc:
         print(f"Ошибка настроек: {exc}", file=sys.stderr)
         return 2
 
-    if args.mode == "http":
+
+def start(mode: str, question: str, settings: Settings) -> int:
+    if mode == "http":
         return run_http(settings)
-    if args.mode == "check":
+    if mode == "check":
         return asyncio.run(run_check(settings))
-    if args.mode == "ask":
-        if not args.question.strip():
+    if mode == "ask":
+        if not question.strip():
             print('Напишите вопрос: python -m incode_mcp ask "Сколько денег в кассе?"', file=sys.stderr)
             return 2
-        return asyncio.run(run_ask(settings, args.question))
+        return asyncio.run(run_ask(settings, question))
     return asyncio.run(run_stdio(settings))
 
 

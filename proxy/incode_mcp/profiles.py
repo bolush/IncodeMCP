@@ -11,10 +11,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .config import ConfigError
+
 GENERIC_TITLE = "Без профиля: доступны только общие инструменты"
 
 
-class ProfileError(ValueError):
+class ProfileError(ConfigError):
     """Ошибка в файле профиля: прокси с таким профилем не запускается."""
 
 
@@ -85,8 +87,6 @@ class Profiles:
     def load(cls, directory: str | Path | None) -> Profiles:
         path = Path(directory) if directory else default_dir()
         index = path / "index.json"
-        if not index.is_file():
-            return cls([])
         items = []
         for entry in _read(index).get("profiles", []):
             data = _read(path / f"{entry['id']}.json")
@@ -119,5 +119,6 @@ def _read(path: Path) -> dict[str, Any]:
 
 
 def default_dir() -> Path:
-    """Папка profiles в корне репозитория (рядом с proxy)."""
-    return Path(__file__).resolve().parents[2] / "profiles"
+    """В установленном пакете профили лежат внутри него, в репозитории это папка profiles рядом с proxy."""
+    packaged = Path(__file__).resolve().parent / "profiles_data"
+    return packaged if packaged.is_dir() else Path(__file__).resolve().parents[2] / "profiles"

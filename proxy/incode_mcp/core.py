@@ -24,6 +24,10 @@ from .providers import PROVIDERS, provider_of_client
 from .tools import TOOLS, ToolSpec
 
 
+RECORD_LEVEL_NOTE = (
+    "Включены ограничения на уровне записей: пользователь видит только разрешённые ему записи, остальные скрываются молча. "
+    "Пустой ответ, ноль или итог могут быть неполными, предупреждай об этом."
+)
 PROFILE_TTL = 600  # секунд: после обновления конфигурации профиль определится заново
 
 
@@ -127,6 +131,9 @@ class Core:
         version = str(configuration.get("version", ""))
         user = raw.get("user") or {}
         profile = self._remember_profile(raw)
+        access: dict[str, Any] = {"read_only": True, "user_is_admin": bool(user.get("is_admin", False))}
+        if raw.get("record_level_access"):
+            access["record_level_access"] = RECORD_LEVEL_NOTE
         return {
             "configuration": {
                 "name": name,
@@ -138,10 +145,7 @@ class Core:
             "compatibility_mode": normalize_compatibility(str(configuration.get("compatibility_mode", ""))),
             "run_mode": str(configuration.get("run_mode", "")),
             "profile": profile.summary(),
-            "access": {
-                "read_only": True,
-                "user_is_admin": bool(user.get("is_admin", False)),
-            },
+            "access": access,
             "product": {
                 "proxy_version": __version__,
                 "extension_version": str(raw.get("extension_version", "")),

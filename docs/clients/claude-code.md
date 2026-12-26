@@ -22,7 +22,7 @@ IMCP_AUDIT_FILE=C:\IncodeMCP\logs\audit.jsonl
 {
   "mcpServers": {
     "incode-1c": {
-      "command": "C:\\IncodeMCP\\proxy\\.venv\\Scripts\\python.exe",
+      "command": "C:\\IncodeMCP\\.venv\\Scripts\\python.exe",
       "args": ["-m", "incode_mcp", "stdio", "--env-file", "C:\\IncodeMCP\\my.env"]
     }
   }
@@ -35,7 +35,7 @@ IMCP_AUDIT_FILE=C:\IncodeMCP\logs\audit.jsonl
 ## 3. Проверка
 
 ```
-C:\IncodeMCP\proxy\.venv\Scripts\python.exe -m incode_mcp check --env-file C:\IncodeMCP\my.env
+C:\IncodeMCP\.venv\Scripts\python.exe -m incode_mcp check --env-file C:\IncodeMCP\my.env
 ```
 
 Команда проверяет связь с 1С и выводит конфигурацию, версию и профиль. Затем в Claude Code:

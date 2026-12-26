@@ -23,6 +23,30 @@ async def test_get_info_shows_reports_and_hints(make_core):
     assert profile["hints"]
 
 
+async def test_record_level_access_is_announced(make_core, fake):
+    """С ограничениями на уровне записей пустой ответ не должен выглядеть как «долгов нет»."""
+    fake.rows = []
+    assert "record_level_access" not in (await make_core().call_tool("get_info", {}, CALLER))["access"]
+    assert "access_note" not in await make_core().call_tool("report", {"report": "receivables"}, CALLER)
+    fake.info["record_level_access"] = True
+    assert "ограничения" in (await make_core().call_tool("get_info", {}, CALLER))["access"]["record_level_access"]
+    assert "правами" in (await make_core().call_tool("report", {"report": "receivables"}, CALLER))["access_note"]
+
+
+@pytest.mark.parametrize(
+    ("configuration", "version", "expected"),
+    [
+        ("БухгалтерияДляКыргызстана", "3.6.3.37", "bp_kg_3"),
+        ("БухгалтерияДляКыргызстана", "1.7.23.6", "generic"),
+        ("УправлениеТорговлей", "11.5.17.190", "ut_11"),
+        ("УправлениеТорговлей", "10.3.88.1", "generic"),
+        ("СамописнаяКонфигурация", "1.0", "generic"),
+    ],
+)
+def test_profile_is_chosen_by_configuration_and_version(configuration, version, expected):
+    assert Profiles.load(None).detect(configuration, version).id == expected
+
+
 async def test_report_on_date(make_core, fake, read_audit):
     fake.columns, fake.rows = ["Товар", "Сумма", "ВидСтроки"], [[None, 30, "общий итог"], ["А", 20, ""], ["Б", 10, ""]]
     result = await make_core().call_tool("report", {"report": "stock", "date_to": "2026-01-31"}, CALLER)

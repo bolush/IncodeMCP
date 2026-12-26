@@ -331,7 +331,8 @@ class Bot:
         if result.get("truncated"):
             ending.append(f"Показаны первые {len(rows)} строк, в базе есть ещё.")
         if not rows:
-            await self._api.send_text(chat, f"{title}\n\nДанных нет.")
+            nothing = "Данных нет или они закрыты вашими правами в 1С." if result.get("access_note") else "Данных нет."
+            await self._api.send_text(chat, f"{title}\n\n{nothing}")
         elif len(rows) <= tables.MAX_TEXT_ROWS:
             await self._api.send_text(chat, "\n\n".join([title, tables.as_text(columns, rows), *ending]))
         else:

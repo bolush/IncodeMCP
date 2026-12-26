@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import ssl
@@ -14,7 +15,7 @@ from typing import Any
 
 import httpx2
 
-from .config import Settings
+from .config import ConfigError, Settings
 from .passthrough import TokenSigner
 
 
@@ -34,6 +35,13 @@ def basic_auth_header(user: str, password: str) -> str:
     return "Basic " + base64.b64encode(raw).decode("ascii")
 
 
+def _trusted(ca_file: str) -> ssl.SSLContext:
+    try:
+        return ssl.create_default_context(cafile=ca_file)
+    except (OSError, ssl.SSLError):
+        raise ConfigError(f"IMCP_ONEC_CA_FILE: не удалось прочитать сертификат {ca_file}. Нужен файл PEM.") from None
+
+
 class OnecClient:
     def __init__(
         self,
@@ -49,7 +57,7 @@ class OnecClient:
                 "Authorization": basic_auth_header(settings.onec_user, settings.onec_password),
                 "Accept": "application/json",
             },
-            verify=ssl.create_default_context(cafile=settings.onec_ca_file) if settings.onec_ca_file else True,
+            verify=_trusted(settings.onec_ca_file) if settings.onec_ca_file else True,
             timeout=settings.onec_timeout,
             follow_redirects=False,
             trust_env=False,
@@ -71,7 +79,15 @@ class OnecClient:
             if self._signer is None:
                 raise OnecError("passthrough_off", "Вход от имени сотрудника не настроен.")
             headers = {"Authorization": self._signer.authorization(as_user)}
-        return await self._request("POST", f"v1/tool/{tool}", {"arguments": arguments, "meta": meta or {}}, headers)
+        body = {"arguments": arguments, "meta": meta or {}}
+        try:
+            return await self._request("POST", f"v1/tool/{tool}", body, headers)
+        except OnecError as error:
+            # Файловая база изредка на миг теряет таблицы расширения. Чтение безопасно повторить один раз.
+            if error.code != "internal_error" or tool.startswith("bot_"):
+                raise
+        await asyncio.sleep(0.3)
+        return await self._request("POST", f"v1/tool/{tool}", body, headers)
 
     async def _request(
         self, method: str, path: str, body: dict[str, Any] | None, headers: dict[str, str] | None = None

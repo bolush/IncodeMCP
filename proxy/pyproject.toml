@@ -1,6 +1,6 @@
 [project]
 name = "incode-mcp"
-version = "0.9.0"
+version = "1.0.0"
 description = "Incode MCP для 1С: прокси между ИИ-клиентами и HTTP-сервисом расширения 1С"
 requires-python = ">=3.11"
 dependencies = [
@@ -28,3 +28,7 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["incode_mcp*"]
+
+# Папку profiles из корня репозитория в пакет кладёт tools/make_release.py.
+[tool.setuptools.package-data]
+incode_mcp = ["profiles_data/*.json"]

@@ -33,3 +33,6 @@ build/tmp/
 
 # служебные файлы установки пакета
 *.egg-info/
+
+# Готовая поставка: собирает tools/make_release.py
+dist/

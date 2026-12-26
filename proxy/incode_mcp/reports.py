@@ -72,6 +72,8 @@ def shape(report: Report, start: date | None, end: date, raw: dict[str, Any]) ->
     result["truncated"] = bool(raw.get("truncated"))
     if report.note:
         result["note"] = report.note
+    if raw.get("access_note"):
+        result["access_note"] = raw["access_note"]
     return result
 
 

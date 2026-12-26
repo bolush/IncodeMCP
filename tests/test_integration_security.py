@@ -93,7 +93,62 @@ async def test_people_are_replaced_by_conditional_names(live_settings):
     assert not any("ФизическиеЛица" in (cell.get("ref") or "") for cell in cells)
 
 
-@pytest.mark.parametrize("name", ["Справочник.ФизическиеЛица", "РегистрСведений.imcp_Ограничения"])
+PAYROLL = [
+    "Документ.Отпуск", "Документ.ПлановоеУдержание", "Документ.ТрудовоеСоглашение", "Документ.ОтчетыПоСоциальномуФонду",
+    "РегистрСведений.ПлановыеНачисленияНачало", "РегистрСведений.ПлановыеУдержанияОкончание",
+    "РегистрСведений.ШтатноеРасписание", "РегистрСведений.ТабельПоЧасам", "РегистрНакопления.СоциальныйФонд",
+    "РегистрРасчета.Начисления", "РегистрРасчета.Удержания", "Документ.ВедомостьЗаработнойПлаты", "Документ.ЗакрытиеМесяцаЗП",
+    "Документ.Неявка", "Документ.Отработка", "РегистрНакопления.НалогиПоЗаработнойПлате", "РегистрСведений.СклоненияПредставленийОбъектов",
+]
+
+
+@pytest.mark.parametrize("name", PAYROLL)
+async def test_payroll_is_closed_for_queries(live_settings, name):
+    with pytest.raises(ToolError) as info:
+        await query(live_settings, f"ВЫБРАТЬ ПЕРВЫЕ 1 * ИЗ {name} КАК Т")
+    assert info.value.code == "access_restricted"
+
+
+@pytest.mark.parametrize("field", ["Т.ВыплатаЗаработнойПлаты", "Т.ВыплатаЗаработнойПлаты.(ФизЛицо)", "Т.ВыплатаЗаработнойПлаты.СуммаПлатежа"])
+async def test_payroll_section_of_cash_order_is_closed(live_settings, field):
+    with pytest.raises(ToolError) as info:
+        await query(live_settings, f"ВЫБРАТЬ {field} ИЗ Документ.РасходныйКассовыйОрдер КАК Т")
+    assert info.value.code == "access_restricted"
+    with pytest.raises(ToolError) as info:
+        await query(live_settings, "ВЫБРАТЬ * ИЗ Документ.РасходныйКассовыйОрдер.ВыплатаЗаработнойПлаты КАК Т")
+    assert info.value.code == "access_restricted"
+
+
+PEOPLE_BALANCES = {
+    "число": "О.СуммаОстатокКт",
+    "представление": "ПРЕДСТАВЛЕНИЕ(О.СуммаОстатокКт)",
+    "выражение": "О.СуммаОстатокКт * 2 + 1",
+}
+
+
+@pytest.mark.parametrize("field", PEOPLE_BALANCES.values(), ids=PEOPLE_BALANCES)
+async def test_ledger_hides_amounts_next_to_people(live_settings, field):
+    """Счёт 3520: общая сумма видна, по людям закрыта даже под условным номером."""
+    result = await query(
+        live_settings,
+        f"ВЫБРАТЬ О.Счет.Код КАК Код, О.Субконто1 КАК Кто, {field} КАК Сумма ИЗ {LEDGER}.Остатки(, Счет.Код = \"3520\", , ) КАК О",
+    )
+    assert result["rows"]
+    for code, person, amount in result["rows"]:
+        assert code == "3520" and person.startswith("[ФизическиеЛица ") and amount == "[закрыто]"
+
+
+async def test_balances_hide_amounts_next_to_people(live_settings):
+    core, ledger = core_for(live_settings), {"register": "РегистрБухгалтерии.Хозрасчетный", "account": "3520"}
+    total = await core.call_tool("balances", ledger, CALLER)
+    assert any(isinstance(value, (int, float)) and value for value in total["rows"][0])
+    people = await core.call_tool("balances", {**ledger, "group_by": ["Субконто1"]}, CALLER)
+    assert people["rows"]
+    for row in people["rows"]:
+        assert not [value for value in row if isinstance(value, (int, float)) and value]
+
+
+@pytest.mark.parametrize("name", ["Справочник.ФизическиеЛица", "РегистрСведений.imcp_Ограничения", *PAYROLL])
 async def test_restricted_objects_are_invisible(live_settings, name):
     core = core_for(live_settings)
     for tool, arguments in (("describe_object", {"object": name}), ("find", {"text": "ив", "objects": [name]})):

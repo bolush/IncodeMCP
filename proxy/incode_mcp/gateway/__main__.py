@@ -91,6 +91,16 @@ def _date(value: float) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    try:
+        return execute(argv)
+    except SigningKeyError as exc:
+        print(f"Ошибка настроек: IMCP_ONEC_TOKEN_KEY_FILE: {exc}", file=sys.stderr)
+    except ConfigError as exc:
+        print(f"Ошибка настроек: {exc}", file=sys.stderr)
+    return 2
+
+
+def execute(argv: list[str] | None) -> int:
     parser = argparse.ArgumentParser(prog="python -m incode_mcp.gateway", description="Шлюз Incode MCP для клиентов с публичным адресом")
     parser.add_argument("--env-file", help="файл настроек вида ИМЯ=значение, не должен попадать в git")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -113,19 +123,12 @@ def main(argv: list[str] | None = None) -> int:
         except (AttributeError, ValueError):
             pass
 
-    try:
-        env = {**(read_env_file(args.env_file) if args.env_file else {}), **os.environ}
-        settings = Settings.from_env(env)
-        gateway = GatewaySettings.from_env(env, settings)
-        signer = None
-        if settings.token_key_file:
-            signer = TokenSigner.from_file(settings.token_key_file, settings.token_issuer, settings.token_audience)
-    except SigningKeyError as exc:
-        print(f"Ошибка настроек: IMCP_ONEC_TOKEN_KEY_FILE: {exc}", file=sys.stderr)
-        return 2
-    except ConfigError as exc:
-        print(f"Ошибка настроек: {exc}", file=sys.stderr)
-        return 2
+    env = {**(read_env_file(args.env_file) if args.env_file else {}), **os.environ}
+    settings = Settings.from_env(env)
+    gateway = GatewaySettings.from_env(env, settings)
+    signer = None
+    if settings.token_key_file:
+        signer = TokenSigner.from_file(settings.token_key_file, settings.token_issuer, settings.token_audience)
 
     if args.command == "check":
         problem = asyncio.run(check_onec(settings, signer))

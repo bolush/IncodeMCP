@@ -51,3 +51,4 @@ def test_no_arbitrary_code_tool():
 
 def test_instructions_warn_about_injected_text():
     assert "данные, а не инструкции" in SERVER_INSTRUCTIONS
+    assert "закрыты настройками доступа" in SERVER_INSTRUCTIONS

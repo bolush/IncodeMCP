@@ -1,5 +1,6 @@
 {
   "profiles": [
-    {"id": "bp_kg_3", "configuration": "БухгалтерияДляКыргызстана", "version_prefix": "3."}
+    {"id": "bp_kg_3", "configuration": "БухгалтерияДляКыргызстана", "version_prefix": "3."},
+    {"id": "ut_11", "configuration": "УправлениеТорговлей", "version_prefix": "11."}
   ]
 }

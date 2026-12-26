@@ -2,9 +2,11 @@ import base64
 import json
 from dataclasses import replace
 
+import httpx2
 import pytest
 from fake_onec import GOOD_PASSWORD, GOOD_USER, NO_PASSWORD_USER, NO_ROLE_PASSWORD, NO_ROLE_USER
 
+from incode_mcp.config import ConfigError
 from incode_mcp.onec_client import OnecClient, OnecError, basic_auth_header
 
 
@@ -100,3 +102,39 @@ async def test_errors_do_not_leak_credentials(settings, fake, mode):
         assert GOOD_PASSWORD not in text
         assert GOOD_USER not in text
         assert "1c.test" not in text
+
+
+def test_bad_certificate_file_is_explained(settings, tmp_path):
+    broken = tmp_path / "cert.pem"
+    broken.write_text("это не сертификат", encoding="utf-8")
+    for path in (tmp_path / "нет.pem", broken):
+        with pytest.raises(ConfigError, match="IMCP_ONEC_CA_FILE"):
+            OnecClient(replace(settings, onec_ca_file=str(path)))
+
+
+@pytest.mark.parametrize(
+    ("tool", "failures", "requests"),
+    [("run_query", 1, 2), ("run_query", 5, 2), ("bot_link", 5, 1)],
+    ids=["разовый сбой", "сбой повторился", "привязку не повторяем"],
+)
+async def test_internal_error_is_retried_once_for_reading(settings, monkeypatch, tool, failures, requests):
+    seen = []
+
+    async def no_wait(_seconds):
+        return None
+
+    def answer(request):
+        seen.append(request)
+        if len(seen) <= failures:
+            return httpx2.Response(500, json={"ok": False, "error": {"code": "internal_error", "message": "сбой"}})
+        return httpx2.Response(200, json={"ok": True, "result": {"rows": []}})
+
+    monkeypatch.setattr("incode_mcp.onec_client.asyncio.sleep", no_wait)
+    onec = OnecClient(settings, transport=httpx2.MockTransport(answer))
+    if failures == 1:
+        assert await onec.call(tool, {}) == {"rows": []}
+    else:
+        with pytest.raises(OnecError) as info:
+            await onec.call(tool, {})
+        assert info.value.code == "internal_error"
+    assert len(seen) == requests
