@@ -3,12 +3,12 @@
 Ничего не устанавливает, не меняет и не записывает файлов: результат только на экране.
 
 Запуск на самом сервере (лучше от имени администратора):
-    powershell -NoProfile -ExecutionPolicy Bypass -File check-webserver.ps1 -Base TEST_NUR
+    powershell -NoProfile -ExecutionPolicy Bypass -File check-webserver.ps1 -Base ИмяБазы
 
 Содержимое default.vrd и имена других баз не выводятся (в vrd могут быть пароли):
 только число публикаций и признаки.
 #>
-param([string]$Base = 'TEST_NUR')
+param([Parameter(Mandatory = $true)][string]$Base)
 
 $ErrorActionPreference = 'SilentlyContinue'
 function Section($title) { ''; "=== $title ===" }
