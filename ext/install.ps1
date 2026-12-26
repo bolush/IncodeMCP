@@ -75,7 +75,7 @@ function Read-Log([string]$path) {
 }
 
 function Invoke-Designer([string]$title, [string[]]$tail) {
-    $log = Join-Path $env:TEMP 'imcp_install.log'
+    $log = Join-Path $env:TEMP "imcp_install_$PID.log"
     if (Test-Path $log) { Remove-Item -LiteralPath $log -Force }
     if ($File) { $connection = @('/F', """$File""") } else { $connection = @('/S', """$Server\$Base""") }
     $arguments = @('DESIGNER') + $connection + @('/N', """$User""", '/P', """$script:Password""") + $tail +
@@ -279,7 +279,12 @@ try {
             [void][Runtime.InteropServices.Marshal]::ReleaseComObject($connection); $connection = $null
             [GC]::Collect(); [GC]::WaitForPendingFinalizers()
         } else { Write-Output "Пользователей $AiUser и $BotUser удалите в конфигураторе" }
-        Invoke-Designer 'Удаление расширения' @('/DeleteCfg', '-Extension', $ExtensionName)
+        try { Invoke-Designer 'Удаление расширения' @('/DeleteCfg', '-Extension', $ExtensionName) }
+        catch {
+            # Повторный откат: расширения уже нет, это не ошибка.
+            if ($_.Exception.Message -notmatch 'расширение конфигурации с .*не (найдено|существует)') { throw }
+            Write-Output "Расширение $ExtensionName : не найдено"
+        }
         if (Test-Path $EnvFile) { Remove-Item -LiteralPath $EnvFile -Force; Write-Output 'Файл imcp.env удалён' }
     } else {
         Write-Step 'Расширение'
