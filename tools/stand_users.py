@@ -43,17 +43,18 @@ def new_password() -> str:
 def upsert(conn, name: str, password: str, roles: list[str]) -> str:
     users = conn.InfoBaseUsers
     user = call(users, "FindByName", name)
-    action = "обновлён"
-    if user is None:
-        user = call(users, "CreateUser")
-        action = "создан"
+    action = "создан"
+    if user is not None:
+        # Удаляем целиком: так у тестового пользователя не останется лишних ролей.
+        call(user, "Delete")
+        action = "пересоздан"
+    user = call(users, "CreateUser")
     user.Name = name
     user.FullName = "Incode MCP: тестовый пользователь стенда"
     user.StandardAuthentication = True
     user.OSAuthentication = False
     user.ShowInList = False
     user.Password = password
-    call(user.Roles, "Clear")
     for role_name in roles:
         role = call(conn.Metadata.Roles, "Find", role_name)
         if role is None:
