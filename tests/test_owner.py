@@ -186,7 +186,7 @@ async def test_question_goes_to_claude_and_1c(stand):
     assert await stand.say("Найди контрагента") == ["База: TEST_NUR\n\nНашёл: Вымышленный контрагент"]
     asked = stand.claude.asked[0]
     assert asked["question"].endswith("\n\nНайди контрагента") and "2027-01-15" in asked["question"]
-    assert "TEST_NUR" in asked["rules"] and asked["server"] == "baza_1"
+    assert "№ 1 «TEST_NUR»" in asked["rules"] and "уже выполнил" in asked["rules"] and asked["server"] == "baza_1"
 
     question, call, answer = stand.journal()[-3:]
     assert question["event"] == "question" and question["text"] == "Найди контрагента"
@@ -211,16 +211,16 @@ async def test_big_table_is_a_file_with_base_name(stand):
 
     async def step(tool):
         seen.update(json.loads(await tool("run_query", {"query": "ВЫБРАТЬ 1"})))
-        return "Отправил" if "sent" in await tool("send_table", {"table": seen["table"], "title": "Долги"}) else "Нет"
+        return "Отправил" if "sent" in await tool("send_table", {"table": seen["table"], "title": "Долги 01.01.2026–31.01.2026"}) else "Нет"
 
     stand.claude.steps = [step]
     await stand.say("Покажи все долги")
     assert len(seen["rows"]) == 50 and seen["truncated"] is True and seen["table_rows"] == 120
     file = stand.telegram.sent[-2]
-    assert file["file_name"] == "TEST_NUR - Долги.xlsx" and file["caption"].startswith("База: TEST_NUR")
+    assert file["file_name"] == "TEST_NUR - Долги 01.01.2026-31.01.2026.xlsx" and file["caption"].startswith("База: TEST_NUR")
     sheet = load_workbook(io.BytesIO(file["file"])).active
-    assert sheet["A1"].value == "TEST_NUR. Долги" and sheet.max_row >= 123
-    assert stand.journal("answer")[-1]["files"] == ["TEST_NUR - Долги.xlsx"]
+    assert sheet["A1"].value == "TEST_NUR. Долги 01.01.2026–31.01.2026" and sheet.max_row >= 123
+    assert stand.journal("answer")[-1]["files"] == [file["file_name"]]
 
 
 async def test_conversation_is_continued_and_restarted(stand):

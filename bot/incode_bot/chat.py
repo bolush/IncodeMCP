@@ -121,7 +121,7 @@ async def send_result(api: TelegramApi, chat: int, title: str, result: dict[str,
     else:
         await api.typing(chat, "upload_document")
         content = await asyncio.to_thread(tables.as_excel, f"{source}. {title}" if source else title, columns, rows, totals)
-        name = re.sub(r"[^\w .-]", "", title).strip()[:60] or "Таблица"
+        name = re.sub(r"[^\w .-]", "", re.sub(r"\s*[–—]\s*", "-", title)).strip()[:60] or "Таблица"
         await api.send_file(chat, f"{name}.xlsx", content, "\n".join([title, f"Строк: {len(rows)}", *ending]))
 
 
