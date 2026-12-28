@@ -43,6 +43,8 @@ class Caller:
     provider: str = ""  # код из providers.PROVIDERS, если вход знает его точно
     onec_user: str = ""  # проброс: с правами какого пользователя 1С выполнять. Пусто: сервисный пользователь
     no_model: bool = False  # ответ идёт человеку напрямую, ИИ-провайдер не участвует (кнопки бота)
+    base: str = ""  # имя базы, если вход работает с несколькими: нужно в журнале
+    question: str = ""  # номер вопроса, к которому относится вызов: связывает строки журнала
 
 
 class ToolError(Exception):
@@ -112,6 +114,8 @@ class Core:
                 rows=rows,
                 duration_ms=int((time.monotonic() - started) * 1000),
                 error=error,
+                base=caller.base,
+                question=caller.question,
             )
 
     def _check_provider(self, caller: Caller) -> None:

@@ -36,6 +36,8 @@ class AuditLog:
         rows: int | None,
         duration_ms: int,
         error: str | None,
+        base: str = "",
+        question: str = "",
     ) -> dict[str, Any]:
         params = json.dumps(arguments, ensure_ascii=False, default=str)
         if len(params) > MAX_PARAMS_CHARS:
@@ -54,6 +56,8 @@ class AuditLog:
             "duration_ms": duration_ms,
             "error": error,
         }
+        # Вход с одной базой этих полей не знает, его строки остаются прежними.
+        record.update({name: value for name, value in (("base", base), ("question", question)) if value})
         self._append(record)
         return record
 

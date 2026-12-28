@@ -47,9 +47,11 @@ class TelegramApi:
             body["offset"] = offset
         return await self._call("getUpdates", body)
 
-    async def set_commands(self, commands: list[tuple[str, str]]) -> None:
+    async def set_commands(self, commands: list[tuple[str, str]], chat_id: int | None = None) -> None:
+        """chat_id: показать команды только в этом чате."""
         items = [{"command": name, "description": text} for name, text in commands]
-        await self._call("setMyCommands", {"commands": items, "scope": {"type": "all_private_chats"}})
+        scope = {"type": "all_private_chats"} if chat_id is None else {"type": "chat", "chat_id": chat_id}
+        await self._call("setMyCommands", {"commands": items, "scope": scope})
 
     async def typing(self, chat_id: int, action: str = "typing") -> None:
         await self._call("sendChatAction", {"chat_id": chat_id, "action": action})

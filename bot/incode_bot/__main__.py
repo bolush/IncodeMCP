@@ -4,6 +4,13 @@
     python -m incode_bot check   проверка настроек: Telegram, 1С, вход от имени сотрудника, модель
     python -m incode_bot keys --out ПАПКА   создать ключ для входа сотрудников и показать фрагмент default.vrd
 
+Режим владельца: отвечает локальный Claude Code по подписке, баз может быть несколько. Описание: docs/telegram-owner.md
+
+    python -m incode_bot owner-setup    настройка: токен, номер владельца
+    python -m incode_bot owner-check    проверка: Claude Code, вход по подписке, Telegram, базы
+    python -m incode_bot owner          работа
+    python -m incode_bot owner-status   работает ли бот сейчас
+
 Настройки из переменных окружения или из файла: --env-file ПУТЬ. Описание: docs/clients/telegram.md
 """
 from __future__ import annotations
@@ -25,6 +32,7 @@ from incode_mcp.profiles import Profiles
 
 from .bot import REPORTS, Bot
 from .links import Links
+from .owner_cli import OWNER_MODES, owner_main
 from .settings import BotSettings
 from .telegram_api import TelegramApi, TelegramError
 
@@ -81,7 +89,7 @@ def make_keys(folder: str, issuer: str, audience: str) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="incode-mcp-bot", description="Telegram-бот Incode MCP для 1С")
-    parser.add_argument("mode", nargs="?", default="run", choices=["run", "check", "keys"])
+    parser.add_argument("mode", nargs="?", default="run", choices=["run", "check", "keys", *OWNER_MODES])
     parser.add_argument("--env-file", help="файл настроек вида ИМЯ=значение, не должен попадать в git")
     parser.add_argument("--employee", default="", help="для check: имя пользователя 1С, с чьими правами попробовать войти")
     parser.add_argument("--out", default="keys", help="для keys: папка для ключа")
@@ -98,6 +106,8 @@ def main(argv: list[str] | None = None) -> int:
             pass
 
     try:
+        if args.mode in OWNER_MODES:
+            return owner_main(args.mode, args.env_file or ".env.owner")
         env = {**(read_env_file(args.env_file) if args.env_file else {}), **os.environ}
         if args.mode == "keys":
             return make_keys(args.out, env.get("IMCP_ONEC_TOKEN_ISSUER") or "incode-mcp", env.get("IMCP_ONEC_TOKEN_AUDIENCE") or "imcp")

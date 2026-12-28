@@ -47,12 +47,12 @@ class FakeTelegram:
         return _ok(True)
 
 
-def update(text: str | None, sender: int = 501, number: int = 1, chat_type: str = "private", chat: int | None = None) -> dict[str, Any]:
+def update(text: str | None, sender: int = 501, number: int = 1, chat_type: str = "private", chat: int | None = None, sent: int = 0) -> dict[str, Any]:
     message: dict[str, Any] = {
         "message_id": number,
         "from": {"id": sender, "is_bot": False, "first_name": "Тест"},
         "chat": {"id": chat if chat is not None else sender, "type": chat_type},
-        "date": 0,
+        "date": sent,
     }
     if text is not None:
         message["text"] = text
